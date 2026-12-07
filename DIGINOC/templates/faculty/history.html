@@ -1,0 +1,51 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Faculty Approval History — KSSEM No Due{% endblock %}
+{% block page_heading %}Faculty Approval History{% endblock %}
+{% block sidebar_nav %}{% include "faculty/_nav.html" %}{% endblock %}
+
+{% block content %}
+{% include "faculty/_tabs.html" %}
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Verification &amp; Approval History of Assigned Students</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student Name</th>
+          <th>Stage</th>
+          <th>Action</th>
+          <th>Performed By</th>
+          <th>Remarks</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in history %}
+        <tr>
+          <td><strong>{{ h.usn }}</strong></td>
+          <td>{{ h.student_name }}</td>
+          <td>{{ h.stage }}</td>
+          <td>
+            {% if h.action in ('APPROVED', 'CERTIFICATE_GENERATED') %}
+              <span class="badge badge-approved">{{ h.action }}</span>
+            {% elif h.action == 'REJECTED' %}
+              <span class="badge badge-rejected">{{ h.action }}</span>
+            {% else %}
+              <span class="badge badge-pending">{{ h.action }}</span>
+            {% endif %}
+          </td>
+          <td>{{ h.actor_name }}</td>
+          <td>{{ h.remarks or '-' }}</td>
+          <td style="font-size:0.82rem;color:var(--slate-500);">{{ h.created_at }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center;color:var(--slate-500);">No approval history recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,188 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Student Dashboard — KSSEM No Due{% endblock %}
+{% block page_heading %}Student Dashboard{% endblock %}
+{% block sidebar_nav %}{% include "student/_nav.html" %}{% endblock %}
+
+{% block content %}
+<!-- Profile Summary & Primary CTA -->
+<div class="card" style="margin-bottom:20px;">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:18px;">
+    <div>
+      <div style="font-size:0.78rem;font-weight:700;color:var(--blue-600);text-transform:uppercase;letter-spacing:0.05em;">Student Profile</div>
+      <h2 style="margin:4px 0 6px;color:var(--navy-900);font-size:1.45rem;">{{ student.student_name }}</h2>
+      <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:0.9rem;color:var(--slate-700);">
+        <span><strong>USN:</strong> {{ student.usn }}</span>
+        <span><strong>Department:</strong> {{ student.dept_name }} ({{ student.dept_code }})</span>
+        <span><strong>Semester:</strong> {{ student.semester }}</span>
+        <span><strong>Academic Year:</strong> {{ student.academic_year }}</span>
+        <span><strong>Assigned Faculty:</strong> {{ student.faculty_name or 'Unassigned' }}</span>
+      </div>
+      <div style="margin-top:8px;font-size:0.84rem;color:var(--slate-500);">
+        Email: {{ student.email }} | Phone: {{ student.phone or 'N/A' }}
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:10px;">
+      {% if not application %}
+        <form method="POST" action="{{ url_for('student.apply_no_due') }}">
+          <button type="submit" class="btn btn-accent btn-lg">Apply for No Due Certificate</button>
+        </form>
+      {% elif application.overall_status == 'REJECTED' %}
+        <form method="POST" action="{{ url_for('student.resubmit_no_due') }}">
+          <button type="submit" class="btn btn-danger btn-lg">Resubmit No Due Application</button>
+        </form>
+      {% elif certificate and application.overall_status == 'APPROVED' %}
+        <a href="{{ url_for('api.download_certificate_pdf', cert_id=certificate.id) }}" class="btn btn-success btn-lg">
+          Download No Due Certificate (PDF)
+        </a>
+        <span style="font-size:0.8rem;color:var(--slate-500);">Certificate ID: <strong>{{ certificate.certificate_number }}</strong></span>
+      {% else %}
+        <button type="button" class="btn btn-outline btn-lg" disabled>Application In Review ({{ application.current_stage }})</button>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Key Status Cards -->
+<div class="grid grid-4" style="margin-bottom:20px;">
+  <div class="kpi-card {% if not application %}yellow{% elif application.overall_status == 'APPROVED' %}green{% elif application.overall_status == 'REJECTED' %}red{% else %}yellow{% endif %}">
+    <div class="kpi-label">No Due Application</div>
+    <div style="margin-top:8px;">
+      {% if not application %}
+        <span class="badge badge-pending">NOT APPLIED</span>
+      {% else %}
+        <span class="badge badge-{{ application.overall_status | lower }}">{{ application.overall_status }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="kpi-card {% if application and application.faculty_status == 'APPROVED' %}green{% elif application and application.faculty_status == 'REJECTED' %}red{% else %}yellow{% endif %}">
+    <div class="kpi-label">Faculty Approval Status</div>
+    <div style="margin-top:8px;">
+      {% set fs = application.faculty_status if application else 'PENDING' %}
+      <span class="badge badge-{{ fs | lower }}">{{ fs }}</span>
+    </div>
+  </div>
+
+  <div class="kpi-card {% if application and application.library_status == 'APPROVED' %}green{% elif application and application.library_status == 'REJECTED' %}red{% else %}yellow{% endif %}">
+    <div class="kpi-label">Library Due Status</div>
+    <div style="margin-top:8px;">
+      {% set ls = application.library_status if application else 'PENDING' %}
+      <span class="badge badge-{{ ls | lower }}">{{ ls }}</span>
+      <div style="font-size:0.78rem;color:var(--slate-500);margin-top:4px;">
+        Unreturned: {{ blockers.library_unreturned | length }} | Fines: Rs. {{ "%.2f"|format(blockers.library_total_fine) }}
+      </div>
+    </div>
+  </div>
+
+  <div class="kpi-card {% if application and application.office_status == 'APPROVED' %}green{% elif application and application.office_status == 'REJECTED' %}red{% else %}yellow{% endif %}">
+    <div class="kpi-label">Office Fee Due Status</div>
+    <div style="margin-top:8px;">
+      {% set os_stat = application.office_status if application else 'PENDING' %}
+      <span class="badge badge-{{ os_stat | lower }}">{{ os_stat }}</span>
+      <div style="font-size:0.78rem;color:var(--slate-500);margin-top:4px;">
+        Outstanding: Rs. {{ "%.2f"|format(blockers.fee_total_outstanding) }}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Overall Approval Progress & Stage Stepper -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Overall Approval Progress ({{ progress_pct }}%)</h3>
+    <span class="badge badge-{{ hall_ticket.variant }}">{{ hall_ticket.status }}</span>
+  </div>
+
+  <div class="progress-track">
+    <div class="progress-fill" style="width: {{ progress_pct }}%;"></div>
+  </div>
+
+  <div class="stepper">
+    {% set f_st = application.faculty_status if application else 'PENDING' %}
+    <div class="step-box {{ f_st | lower }}">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>1. Faculty Review</strong>
+        <span class="badge badge-{{ f_st | lower }}">{{ f_st }}</span>
+      </div>
+      <div style="font-size:0.83rem;color:var(--slate-700);margin-top:8px;">
+        Mentor: {{ student.faculty_name or 'N/A' }}<br>
+        Pending Departmental Dues: {{ blockers.departmental_pending | length }}
+      </div>
+      {% if stage_remarks.get('FACULTY') %}
+        <div class="alert alert-error" style="margin-top:8px;padding:8px 10px;font-size:0.8rem;">
+          <strong>Remarks:</strong> {{ stage_remarks['FACULTY'] }}
+        </div>
+      {% endif %}
+    </div>
+
+    {% set l_st = application.library_status if application else 'PENDING' %}
+    <div class="step-box {{ l_st | lower }}">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>2. Library Department</strong>
+        <span class="badge badge-{{ l_st | lower }}">{{ l_st }}</span>
+      </div>
+      <div style="font-size:0.83rem;color:var(--slate-700);margin-top:8px;">
+        Unreturned Books: {{ blockers.library_unreturned | length }}<br>
+        Unpaid Fines: Rs. {{ "%.2f"|format(blockers.library_total_fine) }}
+      </div>
+      {% if stage_remarks.get('LIBRARY') %}
+        <div class="alert alert-error" style="margin-top:8px;padding:8px 10px;font-size:0.8rem;">
+          <strong>Remarks:</strong> {{ stage_remarks['LIBRARY'] }}
+        </div>
+      {% endif %}
+    </div>
+
+    {% set o_st = application.office_status if application else 'PENDING' %}
+    <div class="step-box {{ o_st | lower }}">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong>3. Office / Accounts</strong>
+        <span class="badge badge-{{ o_st | lower }}">{{ o_st }}</span>
+      </div>
+      <div style="font-size:0.83rem;color:var(--slate-700);margin-top:8px;">
+        Unpaid Mandatory Fees: {{ blockers.fee_unpaid | length }}<br>
+        Balance Due: Rs. {{ "%.2f"|format(blockers.fee_total_outstanding) }}
+      </div>
+      {% if stage_remarks.get('OFFICE') %}
+        <div class="alert alert-error" style="margin-top:8px;padding:8px 10px;font-size:0.8rem;">
+          <strong>Remarks:</strong> {{ stage_remarks['OFFICE'] }}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Quick Previews: Recent Notifications & History -->
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Recent Notifications</h3>
+      <a href="{{ url_for('student.history') }}" style="font-size:0.85rem;">View All</a>
+    </div>
+    {% if notifications %}
+      {% for n in notifications[:5] %}
+        <div style="padding:10px 0;border-bottom:1px solid var(--slate-100);">
+          <div style="font-weight:700;color:var(--navy-900);font-size:0.9rem;">{{ n.title }}</div>
+          <div style="font-size:0.84rem;color:var(--slate-700);">{{ n.message }}</div>
+          <div style="font-size:0.74rem;color:var(--slate-500);margin-top:2px;">{{ n.created_at }}</div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p style="color:var(--slate-500);font-size:0.9rem;">No notifications yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Departmental &amp; Quick Checklist</h3>
+      <a href="{{ url_for('student.fees') }}" style="font-size:0.85rem;">Manage Fees</a>
+    </div>
+    <ul style="margin:0;padding-left:18px;font-size:0.9rem;color:var(--slate-700);display:flex;flex-direction:column;gap:8px;">
+      <li>Departmental Dues: <strong>{{ 'Cleared' if blockers.faculty_clear else (blockers.departmental_pending | length ~ ' Pending') }}</strong></li>
+      <li>Library Clearance: <strong>{{ 'Cleared' if blockers.library_clear else 'Pending Book/Fine Dues' }}</strong></li>
+      <li>Office Fees: <strong>{{ 'All Paid' if blockers.office_clear else ('Rs. ' ~ "%.2f"|format(blockers.fee_total_outstanding) ~ ' Outstanding') }}</strong></li>
+      <li>Hall Ticket Eligibility: <span class="badge badge-{{ hall_ticket.variant }}">{{ hall_ticket.status }}</span></li>
+    </ul>
+  </div>
+</div>
+{% endblock %}

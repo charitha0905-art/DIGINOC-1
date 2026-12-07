@@ -1,0 +1,219 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Library Department Portal — KSSEM No Due{% endblock %}
+{% block page_heading %}Library Clearance &amp; Book Management{% endblock %}
+{% block sidebar_nav %}
+  {% if g.user.role == 'FACULTY' %}
+    {% include "faculty/_nav.html" %}
+  {% else %}
+    <a href="{{ url_for('library.dashboard') }}" class="nav-link active">Library Lookup &amp; Queue</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% include "faculty/_tabs.html" %}
+<!-- USN Student Lookup + Issue Book -->
+<div class="grid grid-2" style="margin-bottom:20px;">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Search Student by USN / Name</h3>
+    </div>
+    <form method="GET" action="{{ url_for('library.dashboard') }}" class="inline-form">
+      <input type="text" name="usn" class="form-control" style="flex:1;min-width:190px;"
+             value="{{ usn_query }}" placeholder="Enter USN (e.g., 1KG24CS002) or Name">
+      <button type="submit" class="btn btn-primary">Search Student</button>
+    </form>
+    <p style="font-size:0.8rem;color:var(--slate-500);margin:10px 0 0;">
+      Overdue fine rate: <strong>Rs. {{ "%.2f"|format(daily_fine) }} / day</strong> past due date. Library No Due approval is unlocked only when zero books and zero fines are pending.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Issue Book to Student</h3>
+    </div>
+    <form method="POST" action="{{ url_for('library.issue_book') }}" class="grid grid-2" style="gap:10px;">
+      <input type="text" name="usn" class="form-control" value="{{ selected_student.usn if selected_student else '' }}" placeholder="Student USN" required>
+      <input type="text" name="book_code" class="form-control" placeholder="Book Code (e.g., LIB-101)" required>
+      <input type="text" name="book_title" class="form-control" placeholder="Book Title" required>
+      <input type="number" name="days" class="form-control" value="14" min="1" placeholder="Loan days">
+      <button type="submit" class="btn btn-accent" style="grid-column:span 2;">Issue Book</button>
+    </form>
+  </div>
+</div>
+
+<!-- Selected Student Library Details -->
+{% if selected_student %}
+<div class="card" style="margin-bottom:20px;border-left:5px solid {% if student_blockers.library_clear %}var(--green-border){% else %}var(--red-border){% endif %};">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">{{ selected_student.student_name }} ({{ selected_student.usn }})</h3>
+      <div style="font-size:0.84rem;color:var(--slate-500);">{{ selected_student.dept_name }} | Semester {{ selected_student.semester }}</div>
+    </div>
+    <span class="badge {% if student_blockers.library_clear %}badge-approved{% else %}badge-rejected{% endif %}">
+      {{ 'ALL LIBRARY DUES CLEARED' if student_blockers.library_clear else 'PENDING LIBRARY DUES' }}
+    </span>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Book Title</th>
+          <th>Borrowed</th>
+          <th>Due Date</th>
+          <th>Returned</th>
+          <th>Fine (Rs.)</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in student_books %}
+        <tr>
+          <td><code>{{ b.book_code }}</code></td>
+          <td><strong>{{ b.book_title }}</strong></td>
+          <td>{{ b.borrowed_at }}</td>
+          <td>{{ b.due_date }}</td>
+          <td>{{ b.returned_at or 'Pending' }}</td>
+          <td>
+            Rs. {{ "%.2f"|format(b.fine_amount) }}
+            {% if b.fine_amount > 0 %}
+              <span class="badge {% if b.fine_paid %}badge-approved{% else %}badge-rejected{% endif %}">
+                {{ 'PAID' if b.fine_paid else 'UNPAID' }}
+              </span>
+            {% endif %}
+          </td>
+          <td><span class="badge {% if b.status == 'RETURNED' %}badge-approved{% elif b.status == 'OVERDUE' %}badge-rejected{% else %}badge-pending{% endif %}">{{ b.status }}</span></td>
+          <td>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              {% if not b.returned_at %}
+                <form method="POST" action="{{ url_for('library.return_book', record_id=b.id) }}">
+                  <button type="submit" class="btn btn-sm btn-primary">Mark Returned</button>
+                </form>
+              {% endif %}
+              {% if b.fine_amount > 0 and not b.fine_paid %}
+                <form method="POST" action="{{ url_for('library.pay_fine', record_id=b.id) }}">
+                  <button type="submit" class="btn btn-sm btn-success">Mark Fine Paid</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="text-align:center;color:var(--slate-500);">No borrowing records for this student.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% elif usn_query %}
+<div class="alert alert-warning">No student matched search "{{ usn_query }}".</div>
+{% endif %}
+
+<!-- Library No Due Clearance Queue -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Library No Due Clearance Queue</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student</th>
+          <th>Dept / Sem</th>
+          <th>Books / Fines Check</th>
+          <th>Library Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in queue %}
+        <tr>
+          <td><a href="{{ url_for('library.dashboard', usn=item.usn) }}"><strong>{{ item.usn }}</strong></a></td>
+          <td>{{ item.student_name }}</td>
+          <td>{{ item.dept_code }} - Sem {{ item.semester }}</td>
+          <td>
+            {% if item.library_clear %}
+              <span class="badge badge-approved">Clear (0 unreturned, Rs. 0 fine)</span>
+            {% else %}
+              <span class="badge badge-rejected">{{ item.unreturned_count }} unreturned | Rs. {{ "%.2f"|format(item.unpaid_fine_total) }} fine</span>
+            {% endif %}
+          </td>
+          <td><span class="badge badge-{{ item.library_status | lower }}">{{ item.library_status }}</span></td>
+          <td>
+            {% if item.current_stage == 'LIBRARY' and item.overall_status == 'PENDING' %}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <form method="POST" action="{{ url_for('library.decide_application', app_id=item.id) }}">
+                  <input type="hidden" name="decision" value="APPROVED">
+                  <input type="hidden" name="remarks" value="All library books returned and fines cleared.">
+                  <input type="hidden" name="usn" value="{{ usn_query }}">
+                  <button type="submit" class="btn btn-sm btn-success" {% if not item.library_clear %}disabled title="Clear all library books & fines first"{% endif %}>Approve</button>
+                </form>
+                <button type="button" class="btn btn-sm btn-danger"
+                        onclick="openRejectModal('{{ url_for('library.decide_application', app_id=item.id) }}', '{{ item.student_name }} ({{ item.usn }})')">
+                  Reject
+                </button>
+              </div>
+            {% else %}
+              <span style="font-size:0.82rem;color:var(--slate-500);">Stage: {{ item.current_stage }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;color:var(--slate-500);">No applications awaiting Library clearance.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Recent Borrowing Records -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Recent Library Borrowing Records</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student</th>
+          <th>Book Title</th>
+          <th>Due Date</th>
+          <th>Fine</th>
+          <th>Status</th>
+          <th>Quick Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in all_records %}
+        <tr>
+          <td><a href="{{ url_for('library.dashboard', usn=r.usn) }}"><strong>{{ r.usn }}</strong></a></td>
+          <td>{{ r.student_name }}</td>
+          <td>{{ r.book_title }} (<code>{{ r.book_code }}</code>)</td>
+          <td>{{ r.due_date }}</td>
+          <td>Rs. {{ "%.2f"|format(r.fine_amount) }} {% if r.fine_amount > 0 %}({{ 'Paid' if r.fine_paid else 'Unpaid' }}){% endif %}</td>
+          <td><span class="badge {% if r.status == 'RETURNED' %}badge-approved{% elif r.status == 'OVERDUE' %}badge-rejected{% else %}badge-pending{% endif %}">{{ r.status }}</span></td>
+          <td>
+            <div style="display:flex;gap:6px;">
+              {% if not r.returned_at %}
+                <form method="POST" action="{{ url_for('library.return_book', record_id=r.id) }}">
+                  <button type="submit" class="btn btn-sm btn-outline">Return</button>
+                </form>
+              {% endif %}
+              {% if r.fine_amount > 0 and not r.fine_paid %}
+                <form method="POST" action="{{ url_for('library.pay_fine', record_id=r.id) }}">
+                  <button type="submit" class="btn btn-sm btn-success">Pay Fine</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

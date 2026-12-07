@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ portal_meta.label }} — Digital No Due System{% endblock %}
+{% block body %}
+<div class="auth-page">
+  <div class="auth-card">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+      <img src="{{ url_for('static', filename='img/college-logo.svg') }}" alt="KSSEM Logo" style="width:48px;height:48px;">
+      <div>
+        <div style="font-size:0.75rem;font-weight:700;color:var(--blue-600);text-transform:uppercase;letter-spacing:0.05em;">KSSEM Clearance System</div>
+        <h1 style="margin:0;font-size:1.35rem;color:var(--navy-900);">{{ portal_meta.label }}</h1>
+      </div>
+    </div>
+
+    {% if error %}
+      <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('main.login_portal', portal=portal_slug) }}">
+      <div class="form-group">
+        <label class="form-label" for="login_id">{{ portal_meta.id_label }}</label>
+        <input type="text" id="login_id" name="login_id" class="form-control" required
+               value="{{ login_id_val }}" placeholder="{{ portal_meta.id_placeholder }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input type="password" id="password" name="password" class="form-control" required placeholder="Enter your password">
+      </div>
+      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">
+        Sign In to {{ portal_meta.label }}
+      </button>
+    </form>
+
+    <div style="margin-top:18px;padding:12px;border-radius:8px;background:var(--blue-50);border:1px solid var(--blue-100);font-size:0.82rem;color:var(--slate-700);">
+      <strong style="color:var(--navy-900);">Demo Credentials ({{ expected_role }}):</strong><br>
+      {% if expected_role == 'STUDENT' %}
+        <code>1KG24CS001</code> / <code>Student@123</code> (Approved &amp; Certified)<br>
+        <code>1KG24CS002</code> / <code>Student@123</code> (Library Pending)<br>
+        <code>1KG24CS003</code> / <code>Student@123</code> (Office Fee Pending)<br>
+        <code>1KG24EC001</code> / <code>Student@123</code> (Ready to Apply)<br>
+        <code>1KG24EC002</code> / <code>Student@123</code> (Rejected - Resubmit)
+      {% elif expected_role == 'FACULTY' %}
+        <code>FAC-CSE-01</code> / <code>Faculty@123</code> (CSE Faculty — includes Faculty, Library &amp; Office)<br>
+        <code>FAC-ECE-01</code> / <code>Faculty@123</code> (ECE Faculty — includes Faculty, Library &amp; Office)
+      {% elif expected_role == 'ADMIN' %}
+        <code>ADMIN-01</code> / <code>Admin@123</code>
+      {% endif %}
+    </div>
+
+    <div style="margin-top:16px;text-align:center;font-size:0.88rem;">
+      <a href="{{ url_for('main.index') }}">&larr; Switch Login Portal</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

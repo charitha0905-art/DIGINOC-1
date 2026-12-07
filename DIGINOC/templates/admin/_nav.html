@@ -1,0 +1,4 @@
+<a href="{{ url_for('admin.dashboard') }}" class="nav-link {% if active_tab == 'overview' %}active{% endif %}">Overview &amp; Applications</a>
+<a href="{{ url_for('admin.users') }}" class="nav-link {% if active_tab == 'users' %}active{% endif %}">Users &amp; Accounts</a>
+<a href="{{ url_for('admin.departments') }}" class="nav-link {% if active_tab == 'departments' %}active{% endif %}">Departments &amp; Mentors</a>
+<a href="{{ url_for('admin.reports') }}" class="nav-link {% if active_tab == 'reports' %}active{% endif %}">Hall Ticket &amp; Reports</a>

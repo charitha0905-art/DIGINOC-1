@@ -1,0 +1,153 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Users & Accounts — Admin Portal{% endblock %}
+{% block page_heading %}User Accounts Management{% endblock %}
+{% block sidebar_nav %}{% include "admin/_nav.html" %}{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Create New Account (Student, Faculty, Library, Office, Admin)</h3>
+  </div>
+  <form method="POST" action="{{ url_for('admin.create_user') }}" class="grid grid-4" style="gap:12px;">
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Role</label>
+      <select name="role" class="form-control" required>
+        <option value="STUDENT">STUDENT</option>
+        <option value="FACULTY">FACULTY</option>
+        <option value="LIBRARY">LIBRARY</option>
+        <option value="OFFICE">OFFICE</option>
+        <option value="ADMIN">ADMIN</option>
+      </select>
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Login ID / USN / Faculty ID</label>
+      <input type="text" name="login_id" class="form-control" required placeholder="e.g., 1KG24CS010">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Full Name</label>
+      <input type="text" name="name" class="form-control" required placeholder="Full Name">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Email</label>
+      <input type="email" name="email" class="form-control" required placeholder="user@kssem.edu.in">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Phone</label>
+      <input type="text" name="phone" class="form-control" placeholder="9845000000">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Initial Password</label>
+      <input type="password" name="password" class="form-control" required placeholder="Password">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Department (Student/Faculty)</label>
+      <select name="department_id" class="form-control">
+        {% for d in departments %}
+          <option value="{{ d.id }}">{{ d.code }} - {{ d.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label class="form-label">Semester / Faculty Mentor (Students)</label>
+      <div style="display:flex;gap:6px;">
+        <input type="number" name="semester" min="1" max="8" value="6" class="form-control" style="width:72px;">
+        <select name="assigned_faculty_id" class="form-control">
+          <option value="">-- Mentor --</option>
+          {% for f in faculty_list %}
+            <option value="{{ f.id }}">{{ f.name }} ({{ f.dept_code }})</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
+      <button type="submit" class="btn btn-primary">Create Account</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-header" style="flex-wrap:wrap;">
+    <h3 class="card-title">All System Accounts</h3>
+    <form method="GET" action="{{ url_for('admin.users') }}" class="inline-form">
+      <input type="text" name="q" class="form-control" style="width:200px;" value="{{ search }}" placeholder="Search ID, Name, Email...">
+      <select name="role" class="form-control" style="width:150px;">
+        <option value="ALL">All Roles</option>
+        <option value="STUDENT" {% if role_filter == 'STUDENT' %}selected{% endif %}>Students</option>
+        <option value="FACULTY" {% if role_filter == 'FACULTY' %}selected{% endif %}>Faculty</option>
+        <option value="LIBRARY" {% if role_filter == 'LIBRARY' %}selected{% endif %}>Library Staff</option>
+        <option value="OFFICE" {% if role_filter == 'OFFICE' %}selected{% endif %}>Office Staff</option>
+        <option value="ADMIN" {% if role_filter == 'ADMIN' %}selected{% endif %}>Admin</option>
+      </select>
+      <button type="submit" class="btn btn-primary">Filter</button>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Role</th>
+          <th>Login ID</th>
+          <th>Name &amp; Contact</th>
+          <th>Dept / Info</th>
+          <th>Status</th>
+          <th>Quick Edit</th>
+          <th>Activate / Deactivate</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td><span class="badge badge-info">{{ u.role }}</span></td>
+          <td><strong>{{ u.login_id }}</strong></td>
+          <td>
+            {{ u.name }}
+            <div style="font-size:0.78rem;color:var(--slate-500);">{{ u.email }} | {{ u.phone or '-' }}</div>
+          </td>
+          <td>
+            {% if u.role == 'STUDENT' %}
+              {{ u.dept_code }} | Sem {{ u.semester }}
+            {% elif u.role == 'FACULTY' %}
+              {{ u.dept_code }} | {{ u.designation }}
+            {% else %}
+              Institutional Staff
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge {% if u.is_active %}badge-approved{% else %}badge-rejected{% endif %}">
+              {{ 'ACTIVE' if u.is_active else 'DEACTIVATED' }}
+            </span>
+          </td>
+          <td>
+            <details>
+              <summary style="cursor:pointer;color:var(--blue-700);font-weight:600;font-size:0.84rem;">Edit</summary>
+              <form method="POST" action="{{ url_for('admin.update_user', user_id=u.id) }}" style="margin-top:8px;display:flex;flex-direction:column;gap:6px;min-width:210px;">
+                <input type="text" name="name" value="{{ u.name }}" class="form-control" style="padding:5px 8px;font-size:0.8rem;" required>
+                <input type="email" name="email" value="{{ u.email }}" class="form-control" style="padding:5px 8px;font-size:0.8rem;" required>
+                <input type="text" name="phone" value="{{ u.phone }}" class="form-control" style="padding:5px 8px;font-size:0.8rem;">
+                {% if u.role == 'STUDENT' %}
+                  <select name="assigned_faculty_id" class="form-control" style="padding:5px 8px;font-size:0.8rem;">
+                    {% for f in faculty_list %}
+                      <option value="{{ f.id }}" {% if u.assigned_faculty_id == f.id %}selected{% endif %}>{{ f.name }} ({{ f.dept_code }})</option>
+                    {% endfor %}
+                  </select>
+                {% endif %}
+                <input type="password" name="password" placeholder="New password (optional)" class="form-control" style="padding:5px 8px;font-size:0.8rem;">
+                <button type="submit" class="btn btn-sm btn-primary">Save Changes</button>
+              </form>
+            </details>
+          </td>
+          <td>
+            <form method="POST" action="{{ url_for('admin.toggle_user', user_id=u.id) }}">
+              <button type="submit" class="btn btn-sm {% if u.is_active %}btn-danger{% else %}btn-success{% endif %}">
+                {{ 'Deactivate' if u.is_active else 'Activate' }}
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

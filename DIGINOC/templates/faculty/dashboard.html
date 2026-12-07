@@ -1,0 +1,123 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Faculty Dashboard — KSSEM No Due{% endblock %}
+{% block page_heading %}Faculty Verification Portal{% endblock %}
+{% block sidebar_nav %}{% include "faculty/_nav.html" %}{% endblock %}
+
+{% block content %}
+{% include "faculty/_tabs.html" %}
+<div class="card" style="margin-bottom:20px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <div style="font-size:0.78rem;font-weight:700;color:var(--blue-600);text-transform:uppercase;">Faculty Mentor Profile</div>
+      <h2 style="margin:2px 0;color:var(--navy-900);">{{ g.user.name }}</h2>
+      <div style="font-size:0.88rem;color:var(--slate-700);">
+        Faculty ID: <strong>{{ faculty.faculty_id }}</strong> | {{ faculty.designation }} | Department: <strong>{{ faculty.dept_name }} ({{ faculty.dept_code }})</strong>
+      </div>
+    </div>
+
+    <form method="GET" action="{{ url_for('faculty.dashboard') }}" class="inline-form">
+      <input type="text" name="q" class="form-control" style="width:220px;" value="{{ search }}" placeholder="Search USN or Name...">
+      <select name="status" class="form-control" style="width:150px;">
+        <option value="ALL" {% if status_filter == 'ALL' %}selected{% endif %}>All Statuses</option>
+        <option value="PENDING" {% if status_filter == 'PENDING' %}selected{% endif %}>Pending</option>
+        <option value="APPROVED" {% if status_filter == 'APPROVED' %}selected{% endif %}>Approved</option>
+        <option value="REJECTED" {% if status_filter == 'REJECTED' %}selected{% endif %}>Rejected</option>
+      </select>
+      <button type="submit" class="btn btn-primary">Filter</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Assigned Students &amp; Departmental Verification Queue</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student Name</th>
+          <th>Sem</th>
+          <th>Departmental Dues</th>
+          <th>Faculty Status</th>
+          <th>Overall Progress</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+        <tr>
+          <td><strong>{{ s.usn }}</strong></td>
+          <td>
+            {{ s.student_name }}
+            <div style="font-size:0.78rem;color:var(--slate-500);">{{ s.email }}</div>
+          </td>
+          <td>{{ s.semester }}</td>
+          <td>
+            {% set sdues = dues_by_student.get(s.student_id, []) %}
+            {% for d in sdues %}
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:0.82rem;">
+                <span>{{ d.title }} (Rs. {{ "%.0f"|format(d.amount) }})</span>
+                {% if d.is_cleared %}
+                  <span class="badge badge-approved">Cleared</span>
+                {% else %}
+                  <form method="POST" action="{{ url_for('faculty.clear_departmental_due', due_id=d.id) }}" style="display:inline;">
+                    <button type="submit" class="btn btn-sm btn-outline">Mark Cleared</button>
+                  </form>
+                {% endif %}
+              </div>
+            {% endfor %}
+            <details style="margin-top:4px;">
+              <summary style="cursor:pointer;font-size:0.78rem;color:var(--blue-700);font-weight:600;">+ Add Dept. Due</summary>
+              <form method="POST" action="{{ url_for('faculty.add_departmental_due') }}" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+                <input type="hidden" name="student_id" value="{{ s.student_id }}">
+                <input type="text" name="title" class="form-control" style="width:150px;padding:5px 8px;font-size:0.8rem;" placeholder="Lab / Project due" required>
+                <input type="number" name="amount" step="0.01" class="form-control" style="width:85px;padding:5px 8px;font-size:0.8rem;" placeholder="Amount" value="0">
+                <button type="submit" class="btn btn-sm btn-primary">Add</button>
+              </form>
+            </details>
+          </td>
+          <td>
+            {% if s.application_id %}
+              <span class="badge badge-{{ s.faculty_status | lower }}">{{ s.faculty_status }}</span>
+            {% else %}
+              <span class="badge badge-info">NOT APPLIED</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if s.application_id %}
+              <div style="font-size:0.82rem;">Stage: <strong>{{ s.current_stage }}</strong></div>
+              <span class="badge badge-{{ s.overall_status | lower }}">{{ s.overall_status }}</span>
+            {% else %}
+              <span style="color:var(--slate-500);font-size:0.82rem;">Awaiting submission</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if s.application_id and s.current_stage == 'FACULTY' and s.overall_status == 'PENDING' %}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <form method="POST" action="{{ url_for('faculty.decide_application', app_id=s.application_id) }}">
+                  <input type="hidden" name="decision" value="APPROVED">
+                  <input type="hidden" name="remarks" value="Verified departmental academics and dues.">
+                  <button type="submit" class="btn btn-sm btn-success" {% if s.pending_dept_dues > 0 %}disabled title="Clear departmental dues first"{% endif %}>Approve</button>
+                </form>
+                <button type="button" class="btn btn-sm btn-danger"
+                        onclick="openRejectModal('{{ url_for('faculty.decide_application', app_id=s.application_id) }}', '{{ s.student_name }} ({{ s.usn }})')">
+                  Reject
+                </button>
+              </div>
+            {% elif s.application_id %}
+              <span style="font-size:0.82rem;color:var(--slate-500);">Reviewed ({{ s.faculty_status }})</span>
+            {% else %}
+              <span style="font-size:0.82rem;color:var(--slate-500);">-</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center;color:var(--slate-500);">No assigned students match your search.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

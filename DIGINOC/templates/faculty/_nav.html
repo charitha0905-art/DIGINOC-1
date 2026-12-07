@@ -1,0 +1,4 @@
+<a href="{{ url_for('faculty.dashboard') }}" class="nav-link {% if active_tab == 'overview' %}active{% endif %}">Faculty Verification</a>
+<a href="{{ url_for('library.dashboard') }}" class="nav-link {% if active_tab == 'library' %}active{% endif %}">Library Clearance</a>
+<a href="{{ url_for('office.dashboard') }}" class="nav-link {% if active_tab == 'office' %}active{% endif %}">Office &amp; Fees</a>
+<a href="{{ url_for('faculty.history') }}" class="nav-link {% if active_tab == 'history' %}active{% endif %}">Approval History</a>

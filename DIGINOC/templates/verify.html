@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Verify Digital No Due Certificate — KSSEM{% endblock %}
+{% block body %}
+<header class="hero-header" style="padding:22px 20px;">
+  <div class="container" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <img src="{{ url_for('static', filename='img/college-logo.svg') }}" alt="KSSEM Logo" style="width:44px;height:44px;">
+      <div>
+        <div style="font-size:0.78rem;color:#93c5fd;font-weight:700;">PUBLIC QR &amp; CERTIFICATE VERIFICATION</div>
+        <h1 style="margin:0;font-size:1.35rem;">Digital No Due Verification</h1>
+      </div>
+    </div>
+    <a href="{{ url_for('main.index') }}" class="btn btn-outline btn-sm">&larr; Back to Portals</a>
+  </div>
+</header>
+
+<main class="container" style="padding:30px 20px;max-width:780px;">
+  <div class="card" style="margin-bottom:20px;">
+    <h2 class="card-title" style="margin-bottom:12px;">Check Certificate Authenticity</h2>
+    <form method="GET" action="{{ url_for('main.verify_certificate') }}" class="inline-form">
+      <input type="text" name="cert" class="form-control" style="flex:1;min-width:220px;"
+             value="{{ cert_num }}" placeholder="Enter Certificate ID (e.g., NDC-2026-CSE-00001)" required>
+      <button type="submit" class="btn btn-primary">Verify Certificate</button>
+    </form>
+  </div>
+
+  {% if status == 'valid' and result %}
+    <div class="alert alert-success">
+      <strong>VERIFIED AUTHENTIC CERTIFICATE:</strong> This Digital No Due Certificate is valid and active in institutional records.
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">{{ result.certificate_number }}</h3>
+        <span class="badge badge-approved">ELIGIBLE FOR HALL TICKET</span>
+      </div>
+      <div class="grid grid-2">
+        <div><strong>Student Name:</strong> {{ result.student_name }}</div>
+        <div><strong>USN:</strong> {{ result.usn }}</div>
+        <div><strong>Department:</strong> {{ result.department_name }} ({{ result.department_code }})</div>
+        <div><strong>Semester / Year:</strong> Sem {{ result.semester }} ({{ result.academic_year }})</div>
+        <div><strong>Issued On:</strong> {{ result.issued_at }}</div>
+        <div><strong>Clearances:</strong> Faculty ({{ result.faculty_status }}), Library ({{ result.library_status }}), Office ({{ result.office_status }})</div>
+      </div>
+    </div>
+  {% elif status == 'tampered' %}
+    <div class="alert alert-error">
+      <strong>VERIFICATION TOKEN MISMATCH:</strong> The QR verification token does not match the official record for <code>{{ cert_num }}</code>.
+    </div>
+  {% elif status == 'invalid' %}
+    <div class="alert alert-error">
+      <strong>INVALID OR NOT FOUND:</strong> No valid Digital No Due Certificate was found for <code>{{ cert_num }}</code>.
+    </div>
+  {% endif %}
+</main>
+{% endblock %}

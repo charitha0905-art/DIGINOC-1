@@ -1,0 +1,144 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Hall Ticket Eligibility & Reports — Admin Portal{% endblock %}
+{% block page_heading %}Reports, Hall Ticket Eligibility &amp; Audit Logs{% endblock %}
+{% block sidebar_nav %}{% include "admin/_nav.html" %}{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header" style="flex-wrap:wrap;">
+    <h3 class="card-title">Download Institutional CSV Reports</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <a href="{{ url_for('admin.export_report', type='eligibility') }}" class="btn btn-primary btn-sm">Download Hall Ticket Eligibility CSV</a>
+      <a href="{{ url_for('admin.export_report', type='library') }}" class="btn btn-outline btn-sm">Download Pending Library Dues CSV</a>
+      <a href="{{ url_for('admin.export_report', type='office') }}" class="btn btn-outline btn-sm">Download Pending Office Fees CSV</a>
+    </div>
+  </div>
+</div>
+
+<!-- Hall Ticket Eligibility Table -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header" style="flex-wrap:wrap;">
+    <h3 class="card-title">Hall Ticket Eligibility List</h3>
+    <form method="GET" action="{{ url_for('admin.reports') }}" class="inline-form">
+      <select name="elig" class="form-control" style="width:190px;">
+        <option value="ALL" {% if elig_filter == 'ALL' %}selected{% endif %}>All Students</option>
+        <option value="ELIGIBLE" {% if elig_filter == 'ELIGIBLE' %}selected{% endif %}>Eligible Only</option>
+        <option value="NOT_ELIGIBLE" {% if elig_filter == 'NOT_ELIGIBLE' %}selected{% endif %}>Not Eligible Only</option>
+      </select>
+      <button type="submit" class="btn btn-primary btn-sm">Apply Filter</button>
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student Name</th>
+          <th>Dept / Sem</th>
+          <th>Certificate ID</th>
+          <th>Hall Ticket Eligibility</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in students %}
+        <tr>
+          <td><strong>{{ s.usn }}</strong></td>
+          <td>{{ s.student_name }}</td>
+          <td>{{ s.dept_code }} - Sem {{ s.semester }}</td>
+          <td>{{ s.certificate_number or '-' }}</td>
+          <td><span class="badge badge-{{ s.hall_ticket.variant }}">{{ s.hall_ticket.status }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom:20px;">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Students with Pending Library Dues ({{ pending_library | length }})</h3>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>USN</th><th>Student</th><th>Book</th><th>Fine</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {% for l in pending_library %}
+          <tr>
+            <td><strong>{{ l.usn }}</strong></td>
+            <td>{{ l.student_name }}</td>
+            <td>{{ l.book_title }}</td>
+            <td>Rs. {{ "%.2f"|format(l.fine_amount) }}</td>
+            <td><span class="badge badge-rejected">{{ l.status }}</span></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center;color:var(--slate-500);">No pending library dues.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Students with Pending Office Fees ({{ pending_office | length }})</h3>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>USN</th><th>Student</th><th>Fee</th><th>Balance</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {% for o in pending_office %}
+          <tr>
+            <td><strong>{{ o.usn }}</strong></td>
+            <td>{{ o.student_name }}</td>
+            <td>{{ o.fee_type }} — {{ o.title }}</td>
+            <td>Rs. {{ "%.2f"|format(o.total_amount - o.paid_amount) }}</td>
+            <td><span class="badge badge-pending">{{ o.status }}</span></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center;color:var(--slate-500);">No pending office fees.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">System Audit Log (Latest 50 Actions)</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student</th>
+          <th>Stage</th>
+          <th>Action</th>
+          <th>Actor</th>
+          <th>Remarks</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in audit_logs %}
+        <tr>
+          <td><strong>{{ log.usn }}</strong></td>
+          <td>{{ log.student_name }}</td>
+          <td>{{ log.stage }}</td>
+          <td><span class="badge {% if log.action in ('APPROVED','CERTIFICATE_GENERATED') %}badge-approved{% elif log.action == 'REJECTED' %}badge-rejected{% else %}badge-pending{% endif %}">{{ log.action }}</span></td>
+          <td>{{ log.actor_name }} ({{ log.actor_role }})</td>
+          <td>{{ log.remarks }}</td>
+          <td style="font-size:0.8rem;color:var(--slate-500);">{{ log.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}My Fees & Receipts — Student Portal{% endblock %}
+{% block page_heading %}Fees &amp; Payment Receipts{% endblock %}
+{% block sidebar_nav %}{% include "student/_nav.html" %}{% endblock %}
+
+{% block content %}
+<div class="kpi-card {% if blockers.office_clear %}green{% else %}red{% endif %}" style="margin-bottom:20px;">
+  <div class="kpi-label">Total Outstanding Institutional Balance</div>
+  <div class="kpi-value">Rs. {{ "%.2f"|format(blockers.fee_total_outstanding) }}</div>
+  <div style="font-size:0.85rem;color:var(--slate-500);margin-top:4px;">
+    All mandatory Tuition, Examination, and Other fees must be verified as PAID before final Office clearance.
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Fee Breakdown &amp; Receipt Upload</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Fee Description</th>
+          <th>Total (Rs.)</th>
+          <th>Paid (Rs.)</th>
+          <th>Status</th>
+          <th>Remarks / Receipt</th>
+          <th>Upload Payment Proof</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in fee_records %}
+        <tr>
+          <td><span class="badge badge-info">{{ f.fee_type }}</span></td>
+          <td><strong>{{ f.title }}</strong></td>
+          <td>{{ "%.2f"|format(f.total_amount) }}</td>
+          <td>{{ "%.2f"|format(f.paid_amount) }}</td>
+          <td>
+            {% if f.status == 'PAID' %}
+              <span class="badge badge-approved">PAID</span>
+            {% elif f.status == 'RECEIPT_UPLOADED' %}
+              <span class="badge badge-pending">RECEIPT UPLOADED</span>
+            {% else %}
+              <span class="badge badge-rejected">UNPAID</span>
+            {% endif %}
+          </td>
+          <td style="font-size:0.84rem;">
+            {{ f.remarks or '-' }}
+            {% if f.receipt_path %}
+              <div style="margin-top:4px;">
+                <a href="{{ url_for('api.download_receipt', fee_id=f.id) }}" target="_blank">View Uploaded Receipt</a>
+              </div>
+            {% endif %}
+          </td>
+          <td>
+            {% if f.status != 'PAID' %}
+              <form method="POST" action="{{ url_for('student.upload_fee_receipt') }}" enctype="multipart/form-data" class="inline-form">
+                <input type="hidden" name="fee_id" value="{{ f.id }}">
+                <input type="file" name="receipt" accept=".pdf,.png,.jpg,.jpeg" required style="font-size:0.8rem;max-width:185px;">
+                <button type="submit" class="btn btn-sm btn-primary">Upload</button>
+              </form>
+            {% else %}
+              <span style="color:var(--green-text);font-weight:600;font-size:0.84rem;">Verified</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center;color:var(--slate-500);">No fee records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

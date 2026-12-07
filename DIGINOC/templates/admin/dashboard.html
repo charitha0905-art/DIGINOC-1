@@ -1,0 +1,111 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Admin Dashboard — KSSEM No Due{% endblock %}
+{% block page_heading %}Admin Monitoring &amp; Control Center{% endblock %}
+{% block sidebar_nav %}{% include "admin/_nav.html" %}{% endblock %}
+
+{% block content %}
+<div class="grid grid-4" style="margin-bottom:20px;">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Students</div>
+    <div class="kpi-value">{{ kpis.total_students }}</div>
+  </div>
+  <div class="kpi-card blue">
+    <div class="kpi-label">Total No Due Applications</div>
+    <div class="kpi-value">{{ kpis.total_applications }}</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Approved Applications</div>
+    <div class="kpi-value">{{ kpis.approved_applications }}</div>
+  </div>
+  <div class="kpi-card yellow">
+    <div class="kpi-label">Pending Applications</div>
+    <div class="kpi-value">{{ kpis.pending_applications }}</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="kpi-label">Rejected Applications</div>
+    <div class="kpi-value">{{ kpis.rejected_applications }}</div>
+  </div>
+  <div class="kpi-card green">
+    <div class="kpi-label">Eligible for Hall Tickets</div>
+    <div class="kpi-value">{{ kpis.eligible_hall_tickets }}</div>
+  </div>
+  <div class="kpi-card yellow">
+    <div class="kpi-label">Pending Library Dues</div>
+    <div class="kpi-value">{{ kpis.pending_library_dues }}</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="kpi-label">Pending Office Fees</div>
+    <div class="kpi-value">{{ kpis.pending_office_fees }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header" style="flex-wrap:wrap;">
+    <h3 class="card-title">All Student No Due Status &amp; Monitoring</h3>
+    <form method="GET" action="{{ url_for('admin.dashboard') }}" class="inline-form">
+      <input type="text" name="q" class="form-control" style="width:190px;" value="{{ search }}" placeholder="Search USN or Name...">
+      <select name="dept" class="form-control" style="width:120px;">
+        <option value="ALL">All Depts</option>
+        {% for d in departments %}
+          <option value="{{ d.code }}" {% if dept_filter == d.code %}selected{% endif %}>{{ d.code }}</option>
+        {% endfor %}
+      </select>
+      <select name="status" class="form-control" style="width:150px;">
+        <option value="ALL">All Statuses</option>
+        <option value="APPROVED" {% if status_filter == 'APPROVED' %}selected{% endif %}>Approved</option>
+        <option value="PENDING" {% if status_filter == 'PENDING' %}selected{% endif %}>Pending</option>
+        <option value="REJECTED" {% if status_filter == 'REJECTED' %}selected{% endif %}>Rejected</option>
+        <option value="NOT_APPLIED" {% if status_filter == 'NOT_APPLIED' %}selected{% endif %}>Not Applied</option>
+      </select>
+      <button type="submit" class="btn btn-primary">Filter</button>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student</th>
+          <th>Dept / Sem</th>
+          <th>Assigned Faculty</th>
+          <th>Faculty</th>
+          <th>Library</th>
+          <th>Office</th>
+          <th>Overall</th>
+          <th>Hall Ticket</th>
+          <th>Certificate</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><strong>{{ r.usn }}</strong></td>
+          <td>{{ r.student_name }}</td>
+          <td>{{ r.dept_code }} (Sem {{ r.semester }})</td>
+          <td>{{ r.faculty_name or 'Unassigned' }}</td>
+          <td><span class="badge badge-{{ (r.faculty_status or 'PENDING') | lower }}">{{ r.faculty_status or 'N/A' }}</span></td>
+          <td><span class="badge badge-{{ (r.library_status or 'PENDING') | lower }}">{{ r.library_status or 'N/A' }}</span></td>
+          <td><span class="badge badge-{{ (r.office_status or 'PENDING') | lower }}">{{ r.office_status or 'N/A' }}</span></td>
+          <td>
+            {% if r.application_id %}
+              <span class="badge badge-{{ r.overall_status | lower }}">{{ r.overall_status }}</span>
+            {% else %}
+              <span class="badge badge-info">NOT APPLIED</span>
+            {% endif %}
+          </td>
+          <td><span class="badge badge-{{ r.hall_ticket.variant }}">{{ r.hall_ticket.status }}</span></td>
+          <td>
+            {% if r.certificate_id %}
+              <a href="{{ url_for('api.download_certificate_pdf', cert_id=r.certificate_id) }}" class="btn btn-sm btn-outline">PDF</a>
+            {% else %}-{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" style="text-align:center;color:var(--slate-500);">No students match the selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

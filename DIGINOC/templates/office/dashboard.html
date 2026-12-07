@@ -1,0 +1,230 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Office & Accounts Portal — KSSEM No Due{% endblock %}
+{% block page_heading %}Office &amp; Fees Management Portal{% endblock %}
+{% block sidebar_nav %}
+  {% if g.user.role == 'FACULTY' %}
+    {% include "faculty/_nav.html" %}
+  {% else %}
+    <a href="{{ url_for('office.dashboard') }}" class="nav-link active">Fee Verification &amp; Clearance</a>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+{% include "faculty/_tabs.html" %}
+<div class="grid grid-2" style="margin-bottom:20px;">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Search Student Fee Ledger</h3>
+    </div>
+    <form method="GET" action="{{ url_for('office.dashboard') }}" class="inline-form">
+      <input type="text" name="usn" class="form-control" style="flex:1;min-width:190px;"
+             value="{{ usn_query }}" placeholder="Enter USN (e.g., 1KG24CS003) or Name">
+      <button type="submit" class="btn btn-primary">Lookup Student</button>
+    </form>
+    <p style="font-size:0.8rem;color:var(--slate-500);margin:10px 0 0;">
+      Office No Due approval is enabled only when Tuition, Examination, and Other mandatory fees have Rs. 0.00 outstanding balance.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Add Fee / Institutional Due</h3>
+    </div>
+    <form method="POST" action="{{ url_for('office.add_fee') }}" class="grid grid-2" style="gap:10px;">
+      <input type="text" name="usn" class="form-control" value="{{ selected_student.usn if selected_student else '' }}" placeholder="Student USN" required>
+      <select name="fee_type" class="form-control">
+        <option value="TUITION">TUITION</option>
+        <option value="EXAM">EXAM</option>
+        <option value="OTHER">OTHER</option>
+      </select>
+      <input type="text" name="title" class="form-control" placeholder="Fee Title" required>
+      <input type="number" name="total_amount" step="0.01" min="1" class="form-control" placeholder="Amount (Rs.)" required>
+      <button type="submit" class="btn btn-accent" style="grid-column:span 2;">Post Fee Item</button>
+    </form>
+  </div>
+</div>
+
+{% if selected_student %}
+<div class="card" style="margin-bottom:20px;border-left:5px solid {% if student_blockers.office_clear %}var(--green-border){% else %}var(--red-border){% endif %};">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">{{ selected_student.student_name }} ({{ selected_student.usn }})</h3>
+      <div style="font-size:0.84rem;color:var(--slate-500);">
+        {{ selected_student.dept_name }} | Semester {{ selected_student.semester }} |
+        <strong>Outstanding Balance: Rs. {{ "%.2f"|format(student_blockers.fee_total_outstanding) }}</strong>
+      </div>
+    </div>
+    <span class="badge {% if student_blockers.office_clear %}badge-approved{% else %}badge-rejected{% endif %}">
+      {{ 'ALL FEES PAID' if student_blockers.office_clear else 'OUTSTANDING BALANCE' }}
+    </span>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Type</th>
+          <th>Fee Title</th>
+          <th>Total (Rs.)</th>
+          <th>Paid (Rs.)</th>
+          <th>Status</th>
+          <th>Receipt</th>
+          <th>Verification Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in student_fees %}
+        <tr>
+          <td><span class="badge badge-info">{{ f.fee_type }}</span></td>
+          <td><strong>{{ f.title }}</strong></td>
+          <td>{{ "%.2f"|format(f.total_amount) }}</td>
+          <td>{{ "%.2f"|format(f.paid_amount) }}</td>
+          <td>
+            {% if f.status == 'PAID' %}
+              <span class="badge badge-approved">PAID</span>
+            {% elif f.status == 'RECEIPT_UPLOADED' %}
+              <span class="badge badge-pending">RECEIPT UPLOADED</span>
+            {% else %}
+              <span class="badge badge-rejected">UNPAID</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if f.receipt_path %}
+              <a href="{{ url_for('api.download_receipt', fee_id=f.id) }}" target="_blank">View Receipt</a>
+            {% else %}
+              <span style="color:var(--slate-500);font-size:0.82rem;">None</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if f.status != 'PAID' %}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <form method="POST" action="{{ url_for('office.verify_fee', fee_id=f.id) }}">
+                  <input type="hidden" name="action" value="PAID">
+                  <button type="submit" class="btn btn-sm btn-success">Verify &amp; Mark Paid</button>
+                </form>
+                {% if f.status == 'RECEIPT_UPLOADED' %}
+                <form method="POST" action="{{ url_for('office.verify_fee', fee_id=f.id) }}">
+                  <input type="hidden" name="action" value="UNPAID">
+                  <input type="hidden" name="remarks" value="Receipt rejected by Office. Upload clear payment proof.">
+                  <button type="submit" class="btn btn-sm btn-danger">Reject Receipt</button>
+                </form>
+                {% endif %}
+              </div>
+            {% else %}
+              <span style="color:var(--green-text);font-size:0.82rem;font-weight:600;">Verified</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% elif usn_query %}
+<div class="alert alert-warning">No student matched search "{{ usn_query }}".</div>
+{% endif %}
+
+<!-- Office No Due Clearance Queue -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Office / Accounts Clearance Queue</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student</th>
+          <th>Dept / Sem</th>
+          <th>Fee Balance Check</th>
+          <th>Office Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in queue %}
+        <tr>
+          <td><a href="{{ url_for('office.dashboard', usn=item.usn) }}"><strong>{{ item.usn }}</strong></a></td>
+          <td>{{ item.student_name }}</td>
+          <td>{{ item.dept_code }} - Sem {{ item.semester }}</td>
+          <td>
+            {% if item.office_clear %}
+              <span class="badge badge-approved">Cleared (Rs. 0.00 due)</span>
+            {% else %}
+              <span class="badge badge-rejected">Rs. {{ "%.2f"|format(item.outstanding_amount) }} unpaid</span>
+            {% endif %}
+          </td>
+          <td><span class="badge badge-{{ item.office_status | lower }}">{{ item.office_status }}</span></td>
+          <td>
+            {% if item.current_stage == 'OFFICE' and item.overall_status == 'PENDING' %}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <form method="POST" action="{{ url_for('office.decide_application', app_id=item.id) }}">
+                  <input type="hidden" name="decision" value="APPROVED">
+                  <input type="hidden" name="remarks" value="All tuition, exam, and institutional fees verified.">
+                  <input type="hidden" name="usn" value="{{ usn_query }}">
+                  <button type="submit" class="btn btn-sm btn-success" {% if not item.office_clear %}disabled title="All mandatory fees must be PAID first"{% endif %}>Approve &amp; Issue Certificate</button>
+                </form>
+                <button type="button" class="btn btn-sm btn-danger"
+                        onclick="openRejectModal('{{ url_for('office.decide_application', app_id=item.id) }}', '{{ item.student_name }} ({{ item.usn }})')">
+                  Reject
+                </button>
+              </div>
+            {% else %}
+              <span style="font-size:0.82rem;color:var(--slate-500);">Stage: {{ item.current_stage }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;color:var(--slate-500);">No applications awaiting Office clearance.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Pending Receipts & Unpaid Fees Overview -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Pending Fee Items &amp; Uploaded Receipts</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>USN</th>
+          <th>Student</th>
+          <th>Fee</th>
+          <th>Amount (Rs.)</th>
+          <th>Status</th>
+          <th>Receipt</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in pending_receipts %}
+        <tr>
+          <td><a href="{{ url_for('office.dashboard', usn=r.usn) }}"><strong>{{ r.usn }}</strong></a></td>
+          <td>{{ r.student_name }}</td>
+          <td>{{ r.fee_type }} — {{ r.title }}</td>
+          <td>{{ "%.2f"|format(r.total_amount) }}</td>
+          <td><span class="badge {% if r.status == 'RECEIPT_UPLOADED' %}badge-pending{% else %}badge-rejected{% endif %}">{{ r.status }}</span></td>
+          <td>
+            {% if r.receipt_path %}
+              <a href="{{ url_for('api.download_receipt', fee_id=r.id) }}" target="_blank">View File</a>
+            {% else %}-{% endif %}
+          </td>
+          <td>
+            <form method="POST" action="{{ url_for('office.verify_fee', fee_id=r.id) }}">
+              <input type="hidden" name="action" value="PAID">
+              <button type="submit" class="btn btn-sm btn-success">Mark Paid</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center;color:var(--slate-500);">All institutional fees are currently paid.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

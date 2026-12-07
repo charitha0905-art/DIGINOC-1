@@ -1,0 +1,5 @@
+<a href="{{ url_for('student.dashboard') }}" class="nav-link {% if active_tab == 'overview' %}active{% endif %}">Overview &amp; Status</a>
+<a href="{{ url_for('student.fees') }}" class="nav-link {% if active_tab == 'fees' %}active{% endif %}">Fees &amp; Receipts</a>
+<a href="{{ url_for('student.library_status') }}" class="nav-link {% if active_tab == 'library' %}active{% endif %}">Library Books &amp; Fines</a>
+<a href="{{ url_for('student.hall_ticket') }}" class="nav-link {% if active_tab == 'hall_ticket' %}active{% endif %}">Hall Ticket Eligibility</a>
+<a href="{{ url_for('student.history') }}" class="nav-link {% if active_tab == 'history' %}active{% endif %}">History &amp; Notifications</a>

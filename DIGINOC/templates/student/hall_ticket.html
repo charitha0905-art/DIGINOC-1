@@ -1,0 +1,74 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Hall Ticket Eligibility — Student Portal{% endblock %}
+{% block page_heading %}Hall Ticket Eligibility Status{% endblock %}
+{% block sidebar_nav %}{% include "student/_nav.html" %}{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;border-left:6px solid {% if hall_ticket.variant == 'approved' %}var(--green-border){% elif hall_ticket.variant == 'rejected' %}var(--red-border){% else %}var(--yellow-border){% endif %};">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+    <div>
+      <div style="font-size:0.8rem;font-weight:700;color:var(--slate-500);text-transform:uppercase;">Hall Ticket Issuance Status</div>
+      <h2 style="margin:6px 0;color:var(--navy-900);">{{ hall_ticket.status }}</h2>
+      <p style="margin:0;color:var(--slate-700);">{{ hall_ticket.reason }}</p>
+    </div>
+    <span class="badge badge-{{ hall_ticket.variant }}" style="font-size:0.95rem;padding:8px 16px;">{{ hall_ticket.status }}</span>
+  </div>
+
+  {% if certificate and hall_ticket.eligible == 'true' %}
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--slate-200);display:flex;flex-wrap:wrap;gap:14px;align-items:center;">
+      <a href="{{ url_for('api.download_certificate_pdf', cert_id=certificate.id) }}" class="btn btn-success">
+        Download Digital No Due Certificate (PDF)
+      </a>
+      <a href="{{ url_for('main.verify_certificate', certificate_number=certificate.certificate_number, token=certificate.verification_token) }}" class="btn btn-outline">
+        View QR Verification Record
+      </a>
+      <span style="font-size:0.85rem;color:var(--slate-500);">Certificate ID: <strong>{{ certificate.certificate_number }}</strong></span>
+    </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Required Clearance Checklist</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Clearance Authority</th>
+          <th>Status</th>
+          <th>Requirement</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Assigned Faculty</strong></td>
+          <td><span class="badge badge-{{ (application.faculty_status if application else 'PENDING') | lower }}">{{ application.faculty_status if application else 'PENDING' }}</span></td>
+          <td>Academic &amp; departmental dues verified and approved.</td>
+        </tr>
+        <tr>
+          <td><strong>Library Department</strong></td>
+          <td><span class="badge badge-{{ (application.library_status if application else 'PENDING') | lower }}">{{ application.library_status if application else 'PENDING' }}</span></td>
+          <td>All borrowed books returned and library fines paid.</td>
+        </tr>
+        <tr>
+          <td><strong>Office / Accounts Department</strong></td>
+          <td><span class="badge badge-{{ (application.office_status if application else 'PENDING') | lower }}">{{ application.office_status if application else 'PENDING' }}</span></td>
+          <td>Tuition, Examination, and other institutional fees verified as PAID.</td>
+        </tr>
+        <tr>
+          <td><strong>Digital No Due Certificate</strong></td>
+          <td>
+            {% if certificate %}
+              <span class="badge badge-approved">ISSUED ({{ certificate.certificate_number }})</span>
+            {% else %}
+              <span class="badge badge-pending">NOT ISSUED</span>
+            {% endif %}
+          </td>
+          <td>Automatically generated only after all departments approve.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

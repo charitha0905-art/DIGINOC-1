@@ -1,0 +1,66 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}History & Notifications — Student Portal{% endblock %}
+{% block page_heading %}Approval History &amp; Notifications{% endblock %}
+{% block sidebar_nav %}{% include "student/_nav.html" %}{% endblock %}
+
+{% block content %}
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Application Audit Timeline</h3>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Stage</th>
+            <th>Action</th>
+            <th>By</th>
+            <th>Remarks</th>
+            <th>Date/Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in history %}
+          <tr>
+            <td><strong>{{ h.stage }}</strong></td>
+            <td>
+              {% if h.action in ('APPROVED', 'CERTIFICATE_GENERATED') %}
+                <span class="badge badge-approved">{{ h.action }}</span>
+              {% elif h.action == 'REJECTED' %}
+                <span class="badge badge-rejected">{{ h.action }}</span>
+              {% else %}
+                <span class="badge badge-pending">{{ h.action }}</span>
+              {% endif %}
+            </td>
+            <td>{{ h.actor_name }}</td>
+            <td>{{ h.remarks or '-' }}</td>
+            <td style="font-size:0.8rem;color:var(--slate-500);">{{ h.created_at }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center;color:var(--slate-500);">No application history yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Notifications</h3>
+    </div>
+    {% for n in notifications %}
+      <div style="padding:11px;border-bottom:1px solid var(--slate-100);background:{% if not n.is_read %}var(--blue-50){% else %}transparent{% endif %};border-radius:8px;margin-bottom:6px;">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <strong style="color:var(--navy-900);">{{ n.title }}</strong>
+          <span class="badge badge-info">{{ n.category }}</span>
+        </div>
+        <div style="font-size:0.86rem;color:var(--slate-700);margin-top:4px;">{{ n.message }}</div>
+        <div style="font-size:0.75rem;color:var(--slate-500);margin-top:4px;">{{ n.created_at }}</div>
+      </div>
+    {% else %}
+      <p style="color:var(--slate-500);">No notifications found.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

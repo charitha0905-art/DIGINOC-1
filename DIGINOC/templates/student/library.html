@@ -1,0 +1,76 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Library Status — Student Portal{% endblock %}
+{% block page_heading %}Library Borrowing &amp; Fine Status{% endblock %}
+{% block sidebar_nav %}{% include "student/_nav.html" %}{% endblock %}
+
+{% block content %}
+<div class="grid grid-3" style="margin-bottom:20px;">
+  <div class="kpi-card {% if blockers.library_clear %}green{% else %}red{% endif %}">
+    <div class="kpi-label">Library Clearance</div>
+    <div style="margin-top:8px;">
+      <span class="badge {% if blockers.library_clear %}badge-approved{% else %}badge-rejected{% endif %}">
+        {{ 'CLEARED' if blockers.library_clear else 'DUES PENDING' }}
+      </span>
+    </div>
+  </div>
+  <div class="kpi-card yellow">
+    <div class="kpi-label">Unreturned Books</div>
+    <div class="kpi-value">{{ blockers.library_unreturned | length }}</div>
+  </div>
+  <div class="kpi-card red">
+    <div class="kpi-label">Unpaid Library Fines</div>
+    <div class="kpi-value">Rs. {{ "%.2f"|format(blockers.library_total_fine) }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Borrowed &amp; Returned Book Records</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Book Code</th>
+          <th>Title</th>
+          <th>ISBN</th>
+          <th>Borrowed On</th>
+          <th>Due Date</th>
+          <th>Returned On</th>
+          <th>Fine (Rs.)</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in library_records %}
+        <tr>
+          <td><code>{{ b.book_code }}</code></td>
+          <td><strong>{{ b.book_title }}</strong></td>
+          <td>{{ b.isbn or '-' }}</td>
+          <td>{{ b.borrowed_at }}</td>
+          <td>{{ b.due_date }}</td>
+          <td>{{ b.returned_at or 'Not Returned' }}</td>
+          <td>
+            Rs. {{ "%.2f"|format(b.fine_amount) }}
+            {% if b.fine_amount > 0 %}
+              ({{ 'Paid' if b.fine_paid else 'Unpaid' }})
+            {% endif %}
+          </td>
+          <td>
+            {% if b.status == 'RETURNED' and (b.fine_amount == 0 or b.fine_paid) %}
+              <span class="badge badge-approved">CLEARED</span>
+            {% elif b.status == 'OVERDUE' or (b.fine_amount > 0 and not b.fine_paid) %}
+              <span class="badge badge-rejected">{{ b.status }}</span>
+            {% else %}
+              <span class="badge badge-pending">{{ b.status }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="text-align:center;color:var(--slate-500);">No library borrowing records found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

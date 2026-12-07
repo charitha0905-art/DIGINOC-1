@@ -1,0 +1,96 @@
+{% extends "layout_dashboard.html" %}
+{% block title %}Departments & Faculty Assignments — Admin Portal{% endblock %}
+{% block page_heading %}Departments &amp; Faculty Assignment{% endblock %}
+{% block sidebar_nav %}{% include "admin/_nav.html" %}{% endblock %}
+
+{% block content %}
+<div class="grid grid-2" style="margin-bottom:20px;">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Add Academic Department</h3>
+    </div>
+    <form method="POST" action="{{ url_for('admin.create_department') }}" class="inline-form">
+      <input type="text" name="code" class="form-control" style="width:110px;" placeholder="Code (e.g. ISE)" required>
+      <input type="text" name="name" class="form-control" style="flex:1;min-width:200px;" placeholder="Department Full Name" required>
+      <button type="submit" class="btn btn-primary">Add Department</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Assign Faculty Mentor to Student</h3>
+    </div>
+    <form method="POST" action="{{ url_for('admin.assign_student_faculty') }}" class="inline-form">
+      <select name="student_id" class="form-control" style="flex:1;min-width:170px;" required>
+        {% for s in student_list %}
+          <option value="{{ s.id }}">{{ s.usn }} — {{ s.name }} ({{ s.dept_code }})</option>
+        {% endfor %}
+      </select>
+      <select name="faculty_id" class="form-control" style="flex:1;min-width:170px;" required>
+        {% for f in faculty_list %}
+          <option value="{{ f.id }}">{{ f.name }} ({{ f.dept_code }})</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-accent">Assign</button>
+    </form>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Departments Overview</h3>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Department Name</th>
+            <th>Students</th>
+            <th>Faculty</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in departments %}
+          <tr>
+            <td><strong>{{ d.code }}</strong></td>
+            <td>{{ d.name }}</td>
+            <td>{{ d.student_count }}</td>
+            <td>{{ d.faculty_count }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Student-Faculty Mentorship Mapping</h3>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>USN</th>
+            <th>Student</th>
+            <th>Dept</th>
+            <th>Assigned Faculty</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in student_list %}
+          <tr>
+            <td><strong>{{ s.usn }}</strong></td>
+            <td>{{ s.name }}</td>
+            <td>{{ s.dept_code }}</td>
+            <td>{{ s.faculty_name or 'Unassigned' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

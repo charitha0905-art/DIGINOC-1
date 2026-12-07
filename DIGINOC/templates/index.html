@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Digital No Due Management System — KSSEM{% endblock %}
+{% block body %}
+<header class="hero-header">
+  <div class="container">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
+      <div style="display:flex;align-items:center;gap:14px;">
+        <img src="{{ url_for('static', filename='img/college-logo.svg') }}" alt="KSSEM Logo" style="width:56px;height:56px;">
+        <div>
+          <div style="font-size:0.82rem;color:#93c5fd;font-weight:700;letter-spacing:0.06em;">KS SCHOOL OF ENGINEERING AND MANAGEMENT</div>
+          <h1 style="margin:2px 0 0;font-size:1.7rem;">Digital No Due Management System</h1>
+        </div>
+      </div>
+      <a href="{{ url_for('main.verify_certificate') }}" class="btn btn-outline" style="border-color:#93c5fd;">Verify Certificate (QR / ID)</a>
+    </div>
+    <p style="max-width:740px;color:#dbeafe;margin:18px 0 0;font-size:1rem;">
+      A unified paperless clearance platform for Students and Faculty. Faculty, Library, and Office/Accounts clearances are managed seamlessly under the Faculty Portal before issuing Digital No Due Certificates and Hall Ticket Eligibility.
+    </p>
+  </div>
+</header>
+
+<main class="container" style="margin-top:-24px;padding-bottom:48px;max-width:960px;">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, msg in messages %}
+        <div class="alert alert-{{ category }}">{{ msg }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <div class="grid grid-2" style="margin-bottom:28px;">
+    <div class="portal-card">
+      <div>
+        <span class="badge badge-info">Students</span>
+        <h2 style="margin:12px 0 6px;font-size:1.3rem;color:var(--navy-900);">Student Portal</h2>
+        <p style="font-size:0.92rem;color:var(--slate-500);margin:0 0 20px;">
+          Log in with your USN (e.g., <code>1KG24CS001</code>) to apply for your No Due Certificate, track Faculty, Library &amp; Office approval progress, upload fee receipts, check Hall Ticket eligibility, and download your PDF certificate.
+        </p>
+      </div>
+      <a href="{{ url_for('main.login_portal', portal='student') }}" class="btn btn-primary btn-lg" style="width:100%;">Student Login</a>
+    </div>
+
+    <div class="portal-card" style="border-top-color:var(--blue-600);">
+      <div>
+        <span class="badge badge-info">Faculty, Library &amp; Office</span>
+        <h2 style="margin:12px 0 6px;font-size:1.3rem;color:var(--navy-900);">Faculty Portal</h2>
+        <p style="font-size:0.92rem;color:var(--slate-500);margin:0 0 20px;">
+          Unified verification portal with dedicated options for <strong>Faculty</strong> (assigned students &amp; departmental dues), <strong>Library</strong> (books &amp; fines), and <strong>Office</strong> (tuition/exam fees &amp; receipts).
+        </p>
+      </div>
+      <a href="{{ url_for('main.login_portal', portal='faculty') }}" class="btn btn-accent btn-lg" style="width:100%;">Faculty Login</a>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px;">
+    <div class="card-header">
+      <h3 class="card-title">How the Digital No Due Workflow Works</h3>
+    </div>
+    <div class="grid grid-4">
+      <div>
+        <strong style="color:var(--navy-900);">1. Student Applies</strong>
+        <p style="font-size:0.86rem;color:var(--slate-500);margin:4px 0 0;">Student submits the online No Due request from their dashboard.</p>
+      </div>
+      <div>
+        <strong style="color:var(--navy-900);">2. Faculty Review</strong>
+        <p style="font-size:0.86rem;color:var(--slate-500);margin:4px 0 0;">Assigned faculty checks departmental dues and approves or rejects with remarks.</p>
+      </div>
+      <div>
+        <strong style="color:var(--navy-900);">3. Library &amp; Office</strong>
+        <p style="font-size:0.86rem;color:var(--slate-500);margin:4px 0 0;">Inside the Faculty Portal, Library verifies books/fines and Office verifies fees.</p>
+      </div>
+      <div>
+        <strong style="color:var(--navy-900);">4. Certificate &amp; Hall Ticket</strong>
+        <p style="font-size:0.86rem;color:var(--slate-500);margin:4px 0 0;">Once all 3 approve, PDF certificate with QR code issues and Hall Ticket unlocks.</p>
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center;font-size:0.84rem;color:var(--slate-500);">
+    <a href="{{ url_for('main.verify_certificate') }}">Verify Certificate</a>
+    &nbsp;&bull;&nbsp;
+    <a href="{{ url_for('main.login_portal', portal='admin') }}">Admin Console</a>
+  </div>
+</main>
+{% endblock %}

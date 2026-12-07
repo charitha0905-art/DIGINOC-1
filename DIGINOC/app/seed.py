@@ -1,0 +1,320 @@
+"""Database seed script with realistic college demo accounts and workflows."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from app.auth import hash_password
+from app.db import get_db, utc_now_iso
+from app.encryption import encrypt_field
+
+
+def _days_ago(days: int) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
+
+
+def _days_ahead(days: int) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%d")
+
+
+def seed_database(force: bool = False) -> bool:
+    """Populate initial demo data if the database is empty. Returns True if seeded."""
+    db = get_db()
+    existing = db.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
+    if existing and existing["cnt"] > 0 and not force:
+        return False
+
+    now = utc_now_iso()
+
+    # Clear in reverse dependency order when force=True
+    if force:
+        for tbl in (
+            "notifications",
+            "certificates",
+            "approval_history",
+            "no_due_applications",
+            "fee_records",
+            "library_records",
+            "departmental_dues",
+            "student_profiles",
+            "faculty_profiles",
+            "departments",
+            "users",
+        ):
+            db.execute(f"DELETE FROM {tbl};")
+
+    # 1. Departments
+    departments = [
+        ("CSE", "Computer Science & Engineering"),
+        ("ECE", "Electronics & Communication Engineering"),
+        ("ME", "Mechanical Engineering"),
+    ]
+    dept_ids: dict[str, int] = {}
+    for code, name in departments:
+        cur = db.execute(
+            "INSERT INTO departments (code, name, created_at) VALUES (?, ?, ?)",
+            (code, name, now),
+        )
+        dept_ids[code] = int(cur.lastrowid)
+
+    # 2. Core Staff & Admin Accounts
+    admin_cur = db.execute(
+        """INSERT INTO users (login_id, password_hash, role, name, email_encrypted, phone_encrypted, is_active, created_at, updated_at)
+           VALUES (?, ?, 'ADMIN', ?, ?, ?, 1, ?, ?)""",
+        ("ADMIN-01", hash_password("Admin@123"), "Dr. Rajesh Kulkarni", encrypt_field("admin@kssem.edu.in"), encrypt_field("9845000001"), now, now),
+    )
+    admin_uid = int(admin_cur.lastrowid)
+
+    lib_cur = db.execute(
+        """INSERT INTO users (login_id, password_hash, role, name, email_encrypted, phone_encrypted, is_active, created_at, updated_at)
+           VALUES (?, ?, 'LIBRARY', ?, ?, ?, 1, ?, ?)""",
+        ("LIB-01", hash_password("Lib@123"), "Ananya Deshmukh", encrypt_field("library@kssem.edu.in"), encrypt_field("9845000002"), now, now),
+    )
+    lib_uid = int(lib_cur.lastrowid)
+
+    off_cur = db.execute(
+        """INSERT INTO users (login_id, password_hash, role, name, email_encrypted, phone_encrypted, is_active, created_at, updated_at)
+           VALUES (?, ?, 'OFFICE', ?, ?, ?, 1, ?, ?)""",
+        ("OFF-01", hash_password("Office@123"), "Suresh Nair", encrypt_field("accounts@kssem.edu.in"), encrypt_field("9845000003"), now, now),
+    )
+    off_uid = int(off_cur.lastrowid)
+
+    # 3. Faculty Accounts
+    faculty_specs = [
+        ("FAC-CSE-01", "Faculty@123", "Prof. Kavitha Rao", "kavitha.rao@kssem.edu.in", "9845000011", "CSE", "Associate Professor"),
+        ("FAC-ECE-01", "Faculty@123", "Prof. Arvind Menon", "arvind.menon@kssem.edu.in", "9845000012", "ECE", "Assistant Professor"),
+    ]
+    faculty_profile_ids: dict[str, int] = {}
+    faculty_user_ids: dict[str, int] = {}
+    for fid, pwd, name, email, phone, dept_code, desig in faculty_specs:
+        u_cur = db.execute(
+            """INSERT INTO users (login_id, password_hash, role, name, email_encrypted, phone_encrypted, is_active, created_at, updated_at)
+               VALUES (?, ?, 'FACULTY', ?, ?, ?, 1, ?, ?)""",
+            (fid, hash_password(pwd), name, encrypt_field(email), encrypt_field(phone), now, now),
+        )
+        uid = int(u_cur.lastrowid)
+        f_cur = db.execute(
+            """INSERT INTO faculty_profiles (user_id, faculty_id, department_id, designation)
+               VALUES (?, ?, ?, ?)""",
+            (uid, fid, dept_ids[dept_code], desig),
+        )
+        faculty_profile_ids[fid] = int(f_cur.lastrowid)
+        faculty_user_ids[fid] = uid
+
+    # 4. Students covering every realistic workflow state
+    students = [
+        # Student 1: Fully Approved + Certificate Issued + Eligible for Hall Ticket
+        ("1KG24CS001", "Student@123", "Aarav Sharma", "aarav.cs001@kssem.edu.in", "9900110001", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        # Student 2: Faculty Approved, currently at Library stage (has overdue book + fine)
+        ("1KG24CS002", "Student@123", "Diya Patel", "diya.cs002@kssem.edu.in", "9900110002", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        # Student 3: Faculty & Library Approved, currently at Office stage (has unpaid exam fee + uploaded receipt)
+        ("1KG24CS003", "Student@123", "Rohan Verma", "rohan.cs003@kssem.edu.in", "9900110003", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        # Student 4: Fresh student, no application yet (ready to click "Apply for No Due Certificate")
+        ("1KG24EC001", "Student@123", "Meera Iyer", "meera.ec001@kssem.edu.in", "9900110004", "ECE", 6, "2025-2026", "FAC-ECE-01"),
+        # Student 5: Rejected by Faculty (ready for correction & resubmission)
+        ("1KG24EC002", "Student@123", "Karthik Reddy", "karthik.ec002@kssem.edu.in", "9900110005", "ECE", 6, "2025-2026", "FAC-ECE-01"),
+    ]
+
+    stu_profile_ids: dict[str, int] = {}
+    stu_user_ids: dict[str, int] = {}
+    for usn, pwd, name, email, phone, dept_code, sem, acad_yr, fac_id in students:
+        u_cur = db.execute(
+            """INSERT INTO users (login_id, password_hash, role, name, email_encrypted, phone_encrypted, is_active, created_at, updated_at)
+               VALUES (?, ?, 'STUDENT', ?, ?, ?, 1, ?, ?)""",
+            (usn, hash_password(pwd), name, encrypt_field(email), encrypt_field(phone), now, now),
+        )
+        uid = int(u_cur.lastrowid)
+        s_cur = db.execute(
+            """INSERT INTO student_profiles (user_id, usn, department_id, semester, academic_year, assigned_faculty_id)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (uid, usn, dept_ids[dept_code], sem, acad_yr, faculty_profile_ids[fac_id]),
+        )
+        stu_profile_ids[usn] = int(s_cur.lastrowid)
+        stu_user_ids[usn] = uid
+
+    # 5. Departmental Dues
+    # Aarav (cleared)
+    db.execute(
+        "INSERT INTO departmental_dues (student_id, title, amount, is_cleared, remarks, updated_by_id, updated_at) VALUES (?, ?, 0, 1, ?, ?, ?)",
+        (stu_profile_ids["1KG24CS001"], "DBMS & Cloud Lab Record", "Verified and cleared", faculty_user_ids["FAC-CSE-01"], now),
+    )
+    # Karthik (uncleared lab due causing Faculty rejection)
+    db.execute(
+        "INSERT INTO departmental_dues (student_id, title, amount, is_cleared, remarks, updated_by_id, updated_at) VALUES (?, ?, 250.0, 0, ?, ?, ?)",
+        (stu_profile_ids["1KG24EC002"], "VLSI Lab Oscilloscope Probe Replacement", "Pending lab verification", faculty_user_ids["FAC-ECE-01"], now),
+    )
+
+    # 6. Library Records
+    # Aarav: returned all books, no fines
+    db.execute(
+        """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
+           VALUES (?, 'Clean Architecture', 'LIB-CS-104', '978-0134494166', ?, ?, ?, 0.0, 1, 'RETURNED')""",
+        (stu_profile_ids["1KG24CS001"], _days_ago(40), _days_ago(26), _days_ago(28)),
+    )
+    # Diya: 1 overdue book with unpaid fine + 1 borrowed book
+    db.execute(
+        """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
+           VALUES (?, 'Designing Data-Intensive Applications', 'LIB-CS-209', '978-1449373320', ?, ?, NULL, 75.0, 0, 'OVERDUE')""",
+        (stu_profile_ids["1KG24CS002"], _days_ago(30), _days_ago(15)),
+    )
+    # Rohan: returned with fine paid
+    db.execute(
+        """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
+           VALUES (?, 'Operating System Concepts', 'LIB-CS-301', '978-1119800361', ?, ?, ?, 20.0, 1, 'RETURNED')""",
+        (stu_profile_ids["1KG24CS003"], _days_ago(25), _days_ago(10), _days_ago(6)),
+    )
+    # Meera: all clear
+    db.execute(
+        """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
+           VALUES (?, 'Signals and Systems', 'LIB-EC-112', '978-0138147570', ?, ?, ?, 0.0, 1, 'RETURNED')""",
+        (stu_profile_ids["1KG24EC001"], _days_ago(20), _days_ago(6), _days_ago(8)),
+    )
+    # Karthik: 1 active borrowed book (not yet due)
+    db.execute(
+        """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
+           VALUES (?, 'Digital Integrated Circuits', 'LIB-EC-205', '978-0130909961', ?, ?, NULL, 0.0, 0, 'BORROWED')""",
+        (stu_profile_ids["1KG24EC002"], _days_ago(5), _days_ahead(9)),
+    )
+
+    # 7. Fee Records (Tuition, Exam, Other)
+    fee_seeds = [
+        # Aarav: all paid
+        ("1KG24CS001", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified online NEFT", off_uid, now),
+        ("1KG24CS001", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Receipt verified", off_uid, now),
+        ("1KG24CS001", "OTHER", "Student Activity & Lab Fee", 1500.0, 1500.0, 1, "PAID", None, "Paid at counter", off_uid, now),
+        # Diya: all paid
+        ("1KG24CS002", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24CS002", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24CS002", "OTHER", "Placement Training Fee", 1500.0, 1500.0, 1, "PAID", None, "Verified", off_uid, now),
+        # Rohan: Tuition paid, Exam unpaid, Other unpaid
+        ("1KG24CS003", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24CS003", "EXAM", "Semester 6 Examination Fee", 2500.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
+        ("1KG24CS003", "OTHER", "University Sports & Library Fund", 1000.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
+        # Meera: all paid (ready to apply cleanly!)
+        ("1KG24EC001", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24EC001", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24EC001", "OTHER", "Department Workshop Fee", 1200.0, 1200.0, 1, "PAID", None, "Verified", off_uid, now),
+        # Karthik: Tuition paid, Exam unpaid
+        ("1KG24EC002", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24EC002", "EXAM", "Semester 6 Examination Fee", 2500.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
+    ]
+    for usn, ftype, title, total, paid, mandatory, status, rpath, rem, vby, vat in fee_seeds:
+        db.execute(
+            """INSERT INTO fee_records
+               (student_id, fee_type, title, total_amount, paid_amount, is_mandatory, status, receipt_path, remarks, verified_by_id, verified_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (stu_profile_ids[usn], ftype, title, total, paid, mandatory, status, rpath, rem, vby, vat, now),
+        )
+
+    # 8. Applications, History, Certificates, and Notifications
+    # Application 1: Aarav (Completed + Certificate)
+    app1 = int(
+        db.execute(
+            """INSERT INTO no_due_applications
+               (student_id, academic_year, semester, overall_status, current_stage, faculty_status, library_status, office_status, submitted_at, completed_at, updated_at)
+               VALUES (?, '2025-2026', 6, 'APPROVED', 'COMPLETED', 'APPROVED', 'APPROVED', 'APPROVED', ?, ?, ?)""",
+            (stu_profile_ids["1KG24CS001"], now, now, now),
+        ).lastrowid
+    )
+    for stage, action, actor, rem in [
+        ("STUDENT", "SUBMITTED", stu_user_ids["1KG24CS001"], "No Due application submitted."),
+        ("FACULTY", "APPROVED", faculty_user_ids["FAC-CSE-01"], "All CSE lab and project work cleared."),
+        ("LIBRARY", "APPROVED", lib_uid, "All library books returned with zero dues."),
+        ("OFFICE", "APPROVED", off_uid, "All tuition, exam, and institutional fees verified."),
+        ("SYSTEM", "CERTIFICATE_GENERATED", admin_uid, "Digital No Due Certificate NDC-2026-CSE-00001 issued."),
+    ]:
+        db.execute(
+            "INSERT INTO approval_history (application_id, stage, action, actor_user_id, remarks, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (app1, stage, action, actor, rem, now),
+        )
+    db.execute(
+        """INSERT INTO certificates (certificate_number, application_id, student_id, verification_token, issued_at, is_valid)
+           VALUES ('NDC-2026-CSE-00001', ?, ?, 'KSSEM-VER-2026-AARAV-0001', ?, 1)""",
+        (app1, stu_profile_ids["1KG24CS001"], now),
+    )
+    for title, msg, cat in [
+        ("Final No Due Certificate Generated", "Your Digital No Due Certificate (NDC-2026-CSE-00001) is ready for download.", "CERTIFICATE"),
+        ("Hall Ticket Eligibility Updated", "Status updated: ELIGIBLE FOR HALL TICKET.", "HALL_TICKET"),
+    ]:
+        db.execute(
+            "INSERT INTO notifications (user_id, title, message, category, is_read, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+            (stu_user_ids["1KG24CS001"], title, msg, cat, now),
+        )
+
+    # Application 2: Diya (At Library stage)
+    app2 = int(
+        db.execute(
+            """INSERT INTO no_due_applications
+               (student_id, academic_year, semester, overall_status, current_stage, faculty_status, library_status, office_status, submitted_at, updated_at)
+               VALUES (?, '2025-2026', 6, 'PENDING', 'LIBRARY', 'APPROVED', 'PENDING', 'PENDING', ?, ?)""",
+            (stu_profile_ids["1KG24CS002"], now, now),
+        ).lastrowid
+    )
+    for stage, action, actor, rem in [
+        ("STUDENT", "SUBMITTED", stu_user_ids["1KG24CS002"], "No Due application submitted."),
+        ("FACULTY", "APPROVED", faculty_user_ids["FAC-CSE-01"], "Departmental academics verified."),
+    ]:
+        db.execute(
+            "INSERT INTO approval_history (application_id, stage, action, actor_user_id, remarks, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (app2, stage, action, actor, rem, now),
+        )
+    db.execute(
+        "INSERT INTO notifications (user_id, title, message, category, is_read, created_at) VALUES (?, ?, ?, 'LIBRARY', 0, ?)",
+        (stu_user_ids["1KG24CS002"], "Pending Library Dues", "Overdue book 'Designing Data-Intensive Applications' and Rs. 75 fine must be cleared.", now),
+    )
+    db.execute(
+        "INSERT INTO notifications (user_id, title, message, category, is_read, created_at) VALUES (?, ?, ?, 'FACULTY', 0, ?)",
+        (faculty_user_ids["FAC-CSE-01"], "Library Clearance Pending", "Diya Patel (1KG24CS002) passed Faculty review and awaits Library clearance.", now),
+    )
+
+    # Application 3: Rohan (At Office stage)
+    app3 = int(
+        db.execute(
+            """INSERT INTO no_due_applications
+               (student_id, academic_year, semester, overall_status, current_stage, faculty_status, library_status, office_status, submitted_at, updated_at)
+               VALUES (?, '2025-2026', 6, 'PENDING', 'OFFICE', 'APPROVED', 'APPROVED', 'PENDING', ?, ?)""",
+            (stu_profile_ids["1KG24CS003"], now, now),
+        ).lastrowid
+    )
+    for stage, action, actor, rem in [
+        ("STUDENT", "SUBMITTED", stu_user_ids["1KG24CS003"], "No Due application submitted."),
+        ("FACULTY", "APPROVED", faculty_user_ids["FAC-CSE-01"], "Departmental clearance approved."),
+        ("LIBRARY", "APPROVED", lib_uid, "Returned all books and cleared fine."),
+    ]:
+        db.execute(
+            "INSERT INTO approval_history (application_id, stage, action, actor_user_id, remarks, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (app3, stage, action, actor, rem, now),
+        )
+    db.execute(
+        "INSERT INTO notifications (user_id, title, message, category, is_read, created_at) VALUES (?, ?, ?, 'OFFICE', 0, ?)",
+        (stu_user_ids["1KG24CS003"], "Pending Office Fees", "Examination fee and Institutional fund balances remain unpaid. Upload receipts to clear.", now),
+    )
+    db.execute(
+        "INSERT INTO notifications (user_id, title, message, category, is_read, created_at) VALUES (?, ?, ?, 'LIBRARY', 0, ?)",
+        (faculty_user_ids["FAC-CSE-01"], "Office Clearance Pending", "Rohan Verma (1KG24CS003) cleared Library and awaits Office/Accounts verification.", now),
+    )
+
+    # Application 4: Karthik (Rejected at Faculty)
+    app4 = int(
+        db.execute(
+            """INSERT INTO no_due_applications
+               (student_id, academic_year, semester, overall_status, current_stage, faculty_status, library_status, office_status, submitted_at, updated_at)
+               VALUES (?, '2025-2026', 6, 'REJECTED', 'FACULTY', 'REJECTED', 'PENDING', 'PENDING', ?, ?)""",
+            (stu_profile_ids["1KG24EC002"], now, now),
+        ).lastrowid
+    )
+    for stage, action, actor, rem in [
+        ("STUDENT", "SUBMITTED", stu_user_ids["1KG24EC002"], "No Due application submitted."),
+        ("FACULTY", "REJECTED", faculty_user_ids["FAC-ECE-01"], "Clear VLSI Lab Oscilloscope Probe due (Rs. 250) before approval."),
+    ]:
+        db.execute(
+            "INSERT INTO approval_history (application_id, stage, action, actor_user_id, remarks, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (app4, stage, action, actor, rem, now),
+        )
+    db.execute(
+        "INSERT INTO notifications (user_id, title, message, category, is_read, created_at) VALUES (?, ?, ?, 'FACULTY', 0, ?)",
+        (stu_user_ids["1KG24EC002"], "Application Rejected by Faculty", "Remarks: Clear VLSI Lab Oscilloscope Probe due (Rs. 250) before approval.", now),
+    )
+
+    db.commit()
+    return True

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <img src="{{ url_for('static', filename='img/college-logo.svg') }}" alt="College Logo">
+      <div>
+        <div style="font-weight:800;font-size:0.95rem;line-height:1.2;">KSSEM No Due</div>
+        <div style="font-size:0.74rem;color:#93c5fd;">{{ g.user.role | title }} Portal</div>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      {% block sidebar_nav %}{% endblock %}
+    </nav>
+
+    <div class="sidebar-footer">
+      <div style="font-weight:700;color:#ffffff;">{{ g.user.name }}</div>
+      <div>ID: {{ g.user.login_id }}</div>
+      <div style="margin-top:10px;">
+        <a href="{{ url_for('main.logout') }}" class="btn btn-sm btn-outline" style="width:100%;color:#0f294a;">Sign Out</a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="menu-toggle" id="menuToggleBtn" type="button">Menu</button>
+        <div>
+          <div style="font-weight:800;color:var(--navy-900);font-size:1.05rem;">{% block page_heading %}Dashboard{% endblock %}</div>
+          <div style="font-size:0.78rem;color:var(--slate-500);">KS School of Engineering and Management</div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span class="badge badge-info">{{ g.user.role }}</span>
+        <div class="notif-wrapper">
+          <button type="button" class="notif-btn" id="notifToggleBtn">
+            <span>Alerts</span>
+            <span class="notif-count" id="notifCountBadge" {% if not g.unread_notifications %}style="display:none;"{% endif %}>{{ g.unread_notifications }}</span>
+          </button>
+          <div class="notif-dropdown" id="notifDropdown">
+            <div style="padding:10px 14px;background:var(--navy-900);color:#fff;display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:0.88rem;">Notifications</strong>
+              <button type="button" id="markAllReadBtn" style="background:none;border:none;color:#93c5fd;font-size:0.78rem;cursor:pointer;font-weight:600;">Mark all read</button>
+            </div>
+            <div class="notif-list" id="notifList">
+              <div class="notif-item">Loading...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="content-wrap">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, msg in messages %}
+            <div class="alert alert-{{ category if category in ['success','error','warning','info'] else 'info' }}">{{ msg }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<!-- Shared Rejection Remarks Modal -->
+<div class="modal-backdrop" id="rejectModal">
+  <div class="modal-box">
+    <h3 style="margin-top:0;color:var(--navy-900);">Reject No Due Application</h3>
+    <p style="font-size:0.9rem;color:var(--slate-700);">Provide clear rejection remarks for <strong id="rejectModalTarget">this student</strong>. The student must resolve the pending due and resubmit.</p>
+    <form method="POST" id="rejectModalForm">
+      <input type="hidden" name="decision" value="REJECTED">
+      <div class="form-group">
+        <label class="form-label" for="rejectModalRemarks">Rejection Remarks (Required)</label>
+        <textarea name="remarks" id="rejectModalRemarks" class="form-control" rows="3" required placeholder="Specify pending books, fees, or departmental clearance requirements..."></textarea>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="btn btn-outline" onclick="closeRejectModal()">Cancel</button>
+        <button type="submit" class="btn btn-danger">Confirm Rejection</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
