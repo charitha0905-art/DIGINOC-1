@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 from typing import Any
 
 import qrcode
@@ -52,25 +53,6 @@ def _draw_wrapped_text(
     return cur_y
 
 
-def _draw_emblem(c: canvas.Canvas, cx: float, cy: float) -> None:
-    """Draw an institutional shield emblem directly in PDF vector graphics."""
-    c.saveState()
-    c.setFillColor(colors.HexColor("#0F294A"))
-    c.setStrokeColor(colors.HexColor("#3B82F6"))
-    c.setLineWidth(1.5)
-    c.circle(cx, cy, 26, stroke=1, fill=1)
-    c.setStrokeColor(colors.HexColor("#DBEAFE"))
-    c.setLineWidth(0.8)
-    c.circle(cx, cy, 22, stroke=1, fill=0)
-    c.setFillColor(colors.white)
-    c.setFont("Helvetica-Bold", 11)
-    c.drawCentredString(cx, cy + 2, "KSSEM")
-    c.setFont("Helvetica", 6.5)
-    c.setFillColor(colors.HexColor("#BFDBFE"))
-    c.drawCentredString(cx, cy - 9, "EST. 1998")
-    c.restoreState()
-
-
 def generate_certificate_pdf(cert_data: dict[str, Any], verify_url: str) -> bytes:
     """Render a formal Digital No Due Certificate PDF with embedded QR code."""
     buffer = io.BytesIO()
@@ -97,7 +79,16 @@ def generate_certificate_pdf(cert_data: dict[str, Any], verify_url: str) -> byte
     # Top Navy Banner
     c.setFillColor(navy)
     c.rect(32, height - 132, width - 64, 100, stroke=0, fill=1)
-    _draw_emblem(c, 78, height - 82)
+    logo_path = Path(__file__).resolve().parent.parent / "static" / "img" / "college-logo.png"
+    c.drawImage(
+        ImageReader(str(logo_path)),
+        48,
+        height - 122,
+        width=60,
+        height=80,
+        preserveAspectRatio=True,
+        anchor="c",
+    )
 
     c.setFillColor(colors.white)
     c.setFont("Helvetica-Bold", 15)
