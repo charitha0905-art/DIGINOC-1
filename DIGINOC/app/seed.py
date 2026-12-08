@@ -235,8 +235,7 @@ def seed_database(force: bool = False) -> bool:
     )
     for stage, action, actor, rem in [
         ("STUDENT", "SUBMITTED", stu_user_ids["1KG24CS001"], "No Due application submitted."),
-        ("FACULTY", "APPROVED", faculty_user_ids["FAC-CSE-01"], "All 
-         CSE lab and project work cleared."),
+        ("FACULTY", "APPROVED", faculty_user_ids["FAC-CSE-01"], "All  CSE lab and project work cleared."),
         ("LIBRARY", "APPROVED", lib_uid, "All library books returned with zero dues."),
         ("OFFICE", "APPROVED", off_uid, "All tuition, exam, and institutional fees verified."),
         ("SYSTEM", "CERTIFICATE_GENERATED", admin_uid, "Digital No Due Certificate NDC-2026-CSE-00001 issued."),
