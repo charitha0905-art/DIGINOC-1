@@ -127,8 +127,8 @@ class TestAuthenticationWithEncryption:
             
             assert user is not None
             assert error is None
-            assert user["name"] == "Aarav Sharma"
-            assert user["email"] == "aarav.cs001@kssem.edu.in"
+            assert user["name"] == "CHARITHA A N"
+            assert user["email"] == "charithaan@kssem.edu.in"
             assert user["phone"] == "9900110001"
 
     def test_authenticate_admin_with_encrypted_data(self, app):
@@ -140,7 +140,7 @@ class TestAuthenticationWithEncryption:
             
             assert user is not None
             assert error is None
-            assert user["name"] == "Dr. Rajesh Kulkarni"
+            assert user["name"] == "Dr. K. Venkata Rao"
             assert user["email"] == "admin@kssem.edu.in"
             assert user["phone"] == "9845000001"
 

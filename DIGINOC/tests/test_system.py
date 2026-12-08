@@ -85,7 +85,7 @@ def test_student_and_faculty_portals_with_rbac_isolation(client):
 
 
 def test_full_sequential_workflow_via_faculty_portal_and_certificate_generation(client):
-    # Student 1KG24EC001 (Meera) has all fees paid & no library dues -> ready to apply
+    # Student 1KG24EC001 (Aditha) has all fees paid & no library dues -> ready to apply
     login(client, "student", "1KG24EC001", "Student@123")
     dash = client.get("/dashboard/student/")
     assert b"Apply for No Due Certificate" in dash.data
@@ -145,7 +145,7 @@ def test_full_sequential_workflow_via_faculty_portal_and_certificate_generation(
 
 
 def test_library_clearance_guard_inside_faculty_portal(client):
-    # Diya (1KG24CS002) is at LIBRARY stage with an overdue book & Rs. 75 unpaid fine
+    # Jahnavi (1KG24CS002) is at LIBRARY stage with an overdue book & Rs. 75 unpaid fine
     login(client, "faculty", "FAC-CSE-01", "Faculty@123")
     res = client.post("/api/applications/2/decision", json={"decision": "APPROVED", "stage": "LIBRARY"})
     assert res.status_code == 400
@@ -164,14 +164,14 @@ def test_library_clearance_guard_inside_faculty_portal(client):
 
 
 def test_office_clearance_guard_and_receipt_upload_flow(client):
-    # Rohan (1KG24CS003) is at OFFICE stage with unpaid Exam & Other fees
+    # Bhargav (1KG24CS003) is at OFFICE stage with unpaid Exam & Other fees
     login(client, "faculty", "FAC-CSE-01", "Faculty@123")
     blocked = client.post("/api/applications/3/decision", json={"decision": "APPROVED", "stage": "OFFICE"})
     assert blocked.status_code == 400
     assert b"unpaid mandatory college/exam fees" in blocked.data
     logout(client)
 
-    # Rohan uploads receipt for fee id 8 & 9
+    # Bhargav uploads receipt for fee id 8 & 9
     login(client, "student", "1KG24CS003", "Student@123")
     for fid in (8, 9):
         up = client.post(
@@ -195,7 +195,7 @@ def test_office_clearance_guard_and_receipt_upload_flow(client):
 
 
 def test_rejection_mandatory_remarks_and_resubmission(client):
-    # Karthik (1KG24EC002) is currently REJECTED by Faculty (has uncleared lab due id 2)
+    # Charucharita (1KG24EC002) is currently REJECTED by Faculty (has uncleared lab due id 2)
     login(client, "student", "1KG24EC002", "Student@123")
     ht = client.get("/dashboard/student/hall-ticket")
     assert b"NOT ELIGIBLE" in ht.data
@@ -217,19 +217,19 @@ def test_rejection_mandatory_remarks_and_resubmission(client):
 
 
 def test_pdf_download_security_and_qr_verification(client):
-    # Another student (Diya) cannot download Aarav's certificate PDF
+    # Another student (Jahnavi) cannot download Charitha's certificate PDF
     login(client, "student", "1KG24CS002", "Student@123")
     assert client.get("/api/certificates/1/pdf").status_code == 403
     logout(client)
 
-    # Aarav (1KG24CS001) can download his own certificate PDF
+    # Charitha (1KG24CS001) can download her own certificate PDF
     login(client, "student", "1KG24CS001", "Student@123")
     pdf_res = client.get("/api/certificates/1/pdf")
     assert pdf_res.status_code == 200
     assert pdf_res.mimetype == "application/pdf"
     assert pdf_res.data.startswith(b"%PDF")
 
-    ok_verify = client.get("/verify/NDC-2026-CSE-00001?token=KSSEM-VER-2026-AARAV-0001")
+    ok_verify = client.get("/verify/NDC-2026-CSE-00001?token=KSSEM-VER-2026-CHARITHA-0001")
     assert ok_verify.status_code == 200
     assert b"VERIFIED AUTHENTIC CERTIFICATE" in ok_verify.data
 

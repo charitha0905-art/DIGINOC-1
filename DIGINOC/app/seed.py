@@ -61,7 +61,7 @@ def seed_database(force: bool = False) -> bool:
     admin_cur = db.execute(
         """INSERT INTO users (login_id, password_hash, role, name, email_encrypted, phone_encrypted, is_active, created_at, updated_at)
            VALUES (?, ?, 'ADMIN', ?, ?, ?, 1, ?, ?)""",
-        ("ADMIN-01", hash_password("Admin@123"), "Dr. Rajesh Kulkarni", encrypt_field("admin@kssem.edu.in"), encrypt_field("9845000001"), now, now),
+        ("ADMIN-01", hash_password("Admin@123"), "Dr. K. Venkata Rao", encrypt_field("admin@kssem.edu.in"), encrypt_field("9845000001"), now, now),
     )
     admin_uid = int(admin_cur.lastrowid)
 
@@ -81,8 +81,12 @@ def seed_database(force: bool = False) -> bool:
 
     # 3. Faculty Accounts
     faculty_specs = [
-        ("FAC-CSE-01", "Faculty@123", "Prof. Kavitha Rao", "kavitha.rao@kssem.edu.in", "9845000011", "CSE", "Associate Professor"),
-        ("FAC-ECE-01", "Faculty@123", "Prof. Arvind Menon", "arvind.menon@kssem.edu.in", "9845000012", "ECE", "Assistant Professor"),
+        ("FAC-CSE-01", "Faculty@123", "Prof. Vidyasre N", "vidyasre.n@kssem.edu.in", "9845000011", "CSE", "Associate Professor"),
+        ("FAC-CSE-02", "Faculty@123", "Prof. Mamatha R", "mamatha.r@kssem.edu.in", "9845000012", "CSE", "Associate Professor"),
+        ("FAC-CSE-03", "Faculty@123", "Prof. Dakshayani G R", "dakshayani.gr@kssem.edu.in", "9845000013", "CSE", "Assistant Professor"),
+        ("FAC-CSE-04", "Faculty@123", "Prof. Bindu K P", "bindu.kp@kssem.edu.in", "9845000014", "CSE", "Assistant Professor"),
+        ("FAC-ECE-01", "Faculty@123", "Prof. Shreyas M", "shreyas.m@kssem.edu.in", "9845000015", "ECE", "Associate Professor"),
+        ("FAC-ECE-02", "Faculty@123", "Prof. Vikas Shanabhog", "vikas.shanabhog@kssem.edu.in", "9845000016", "ECE", "Assistant Professor"),
     ]
     faculty_profile_ids: dict[str, int] = {}
     faculty_user_ids: dict[str, int] = {}
@@ -108,11 +112,24 @@ def seed_database(force: bool = False) -> bool:
         # Student 2: Faculty Approved, currently at Library stage (has overdue book + fine)
         ("1KG24CS002", "Student@123", "JAHNAVI N V", "jahnavinv@kssem.edu.in", "9900110002", "CSE", 6, "2025-2026", "FAC-CSE-01"),
         # Student 3: Faculty & Library Approved, currently at Office stage (has unpaid exam fee + uploaded receipt)
-        ("1KG24CS003", "Student@123", "Rohan Verma", "rohan.cs003@kssem.edu.in", "9900110003", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS003", "Student@123", "Bhargav M Thota", "bhargav.thota.cs003@kssem.edu.in", "9900110003", "CSE", 6, "2025-2026", "FAC-CSE-01"),
         # Student 4: Fresh student, no application yet (ready to click "Apply for No Due Certificate")
-        ("1KG24EC001", "Student@123", "Meera Iyer", "meera.ec001@kssem.edu.in", "9900110004", "ECE", 6, "2025-2026", "FAC-ECE-01"),
+        ("1KG24EC001", "Student@123", "Aditha D Shetty", "aditha.shetty.ec001@kssem.edu.in", "9900110004", "ECE", 6, "2025-2026", "FAC-ECE-01"),
         # Student 5: Rejected by Faculty (ready for correction & resubmission)
-        ("1KG24EC002", "Student@123", "Karthik Reddy", "karthik.ec002@kssem.edu.in", "9900110005", "ECE", 6, "2025-2026", "FAC-ECE-01"),
+        ("1KG24EC002", "Student@123", "Charucharita M P", "charucharita.mp.ec002@kssem.edu.in", "9900110005", "ECE", 6, "2025-2026", "FAC-ECE-01"),
+        ("1KG24CS004", "Student@123", "Gowthami S", "gowthami.s.cs004@kssem.edu.in", "9900110006", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS005", "Student@123", "Harsha Y M", "harsha.ym.cs005@kssem.edu.in", "9900110007", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS006", "Student@123", "H Mohamed Zaid", "h.mohamed.zaid.cs006@kssem.edu.in", "9900110008", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS007", "Student@123", "Anusha H N", "anusha.hn.cs007@kssem.edu.in", "9900110009", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS008", "Student@123", "Jayashree L", "jayashree.l.cs008@kssem.edu.in", "9900110010", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS009", "Student@123", "Jeevan R", "jeevan.r.cs009@kssem.edu.in", "9900110011", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS010", "Student@123", "Likhith Gowda R", "likhith.gowda.cs010@kssem.edu.in", "9900110012", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS011", "Student@123", "Lochana R Natekar", "lochana.natekar.cs011@kssem.edu.in", "9900110013", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS012", "Student@123", "M Bharath", "m.bharath.cs012@kssem.edu.in", "9900110014", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS013", "Student@123", "M R Dheemanth", "m.r.dheemanth.cs013@kssem.edu.in", "9900110015", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS014", "Student@123", "M Sumukh Bhat", "m.sumukh.bhat.cs014@kssem.edu.in", "9900110016", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS015", "Student@123", "Madesh M", "madesh.m.cs015@kssem.edu.in", "9900110017", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS016", "Student@123", "Meghana S", "meghana.s.cs016@kssem.edu.in", "9900110018", "CSE", 6, "2025-2026", "FAC-CSE-01"),
     ]
 
     stu_profile_ids: dict[str, int] = {}
@@ -133,43 +150,43 @@ def seed_database(force: bool = False) -> bool:
         stu_user_ids[usn] = uid
 
     # 5. Departmental Dues
-    # Aarav (cleared)
+    # Charitha (cleared)
     db.execute(
         "INSERT INTO departmental_dues (student_id, title, amount, is_cleared, remarks, updated_by_id, updated_at) VALUES (?, ?, 0, 1, ?, ?, ?)",
         (stu_profile_ids["1KG24CS001"], "DBMS & Cloud Lab Record", "Verified and cleared", faculty_user_ids["FAC-CSE-01"], now),
     )
-    # Karthik (uncleared lab due causing Faculty rejection)
+    # Charucharita (uncleared lab due causing Faculty rejection)
     db.execute(
         "INSERT INTO departmental_dues (student_id, title, amount, is_cleared, remarks, updated_by_id, updated_at) VALUES (?, ?, 250.0, 0, ?, ?, ?)",
         (stu_profile_ids["1KG24EC002"], "VLSI Lab Oscilloscope Probe Replacement", "Pending lab verification", faculty_user_ids["FAC-ECE-01"], now),
     )
 
     # 6. Library Records
-    # Aarav: returned all books, no fines
+    # Charitha: returned all books, no fines
     db.execute(
         """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
            VALUES (?, 'Clean Architecture', 'LIB-CS-104', '978-0134494166', ?, ?, ?, 0.0, 1, 'RETURNED')""",
         (stu_profile_ids["1KG24CS001"], _days_ago(40), _days_ago(26), _days_ago(28)),
     )
-    # Diya: 1 overdue book with unpaid fine + 1 borrowed book
+    # Jahnavi: 1 overdue book with unpaid fine + 1 borrowed book
     db.execute(
         """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
            VALUES (?, 'Designing Data-Intensive Applications', 'LIB-CS-209', '978-1449373320', ?, ?, NULL, 75.0, 0, 'OVERDUE')""",
         (stu_profile_ids["1KG24CS002"], _days_ago(30), _days_ago(15)),
     )
-    # Rohan: returned with fine paid
+    # Bhargav: returned with fine paid
     db.execute(
         """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
            VALUES (?, 'Operating System Concepts', 'LIB-CS-301', '978-1119800361', ?, ?, ?, 20.0, 1, 'RETURNED')""",
         (stu_profile_ids["1KG24CS003"], _days_ago(25), _days_ago(10), _days_ago(6)),
     )
-    # Meera: all clear
+    # Aditha: all clear
     db.execute(
         """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
            VALUES (?, 'Signals and Systems', 'LIB-EC-112', '978-0138147570', ?, ?, ?, 0.0, 1, 'RETURNED')""",
         (stu_profile_ids["1KG24EC001"], _days_ago(20), _days_ago(6), _days_ago(8)),
     )
-    # Karthik: 1 active borrowed book (not yet due)
+    # Charucharita: 1 active borrowed book (not yet due)
     db.execute(
         """INSERT INTO library_records (student_id, book_title, book_code, isbn, borrowed_at, due_date, returned_at, fine_amount, fine_paid, status)
            VALUES (?, 'Digital Integrated Circuits', 'LIB-EC-205', '978-0130909961', ?, ?, NULL, 0.0, 0, 'BORROWED')""",
@@ -178,23 +195,23 @@ def seed_database(force: bool = False) -> bool:
 
     # 7. Fee Records (Tuition, Exam, Other)
     fee_seeds = [
-        # Aarav: all paid
+        # Charitha: all paid
         ("1KG24CS001", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified online NEFT", off_uid, now),
         ("1KG24CS001", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Receipt verified", off_uid, now),
         ("1KG24CS001", "OTHER", "Student Activity & Lab Fee", 1500.0, 1500.0, 1, "PAID", None, "Paid at counter", off_uid, now),
-        # Diya: all paid
+        # Jahnavi: all paid
         ("1KG24CS002", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
         ("1KG24CS002", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Verified", off_uid, now),
         ("1KG24CS002", "OTHER", "Placement Training Fee", 1500.0, 1500.0, 1, "PAID", None, "Verified", off_uid, now),
-        # Rohan: Tuition paid, Exam unpaid, Other unpaid
+        # Bhargav: Tuition paid, Exam unpaid, Other unpaid
         ("1KG24CS003", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
         ("1KG24CS003", "EXAM", "Semester 6 Examination Fee", 2500.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
         ("1KG24CS003", "OTHER", "University Sports & Library Fund", 1000.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
-        # Meera: all paid (ready to apply cleanly!)
+        # Aditha: all paid (ready to apply cleanly!)
         ("1KG24EC001", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
         ("1KG24EC001", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Verified", off_uid, now),
         ("1KG24EC001", "OTHER", "Department Workshop Fee", 1200.0, 1200.0, 1, "PAID", None, "Verified", off_uid, now),
-        # Karthik: Tuition paid, Exam unpaid
+        # Charucharita: Tuition paid, Exam unpaid
         ("1KG24EC002", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
         ("1KG24EC002", "EXAM", "Semester 6 Examination Fee", 2500.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
     ]
@@ -207,7 +224,7 @@ def seed_database(force: bool = False) -> bool:
         )
 
     # 8. Applications, History, Certificates, and Notifications
-    # Application 1: Aarav (Completed + Certificate)
+    # Application 1: Charitha (Completed + Certificate)
     app1 = int(
         db.execute(
             """INSERT INTO no_due_applications
@@ -229,7 +246,7 @@ def seed_database(force: bool = False) -> bool:
         )
     db.execute(
         """INSERT INTO certificates (certificate_number, application_id, student_id, verification_token, issued_at, is_valid)
-           VALUES ('NDC-2026-CSE-00001', ?, ?, 'KSSEM-VER-2026-AARAV-0001', ?, 1)""",
+           VALUES ('NDC-2026-CSE-00001', ?, ?, 'KSSEM-VER-2026-CHARITHA-0001', ?, 1)""",
         (app1, stu_profile_ids["1KG24CS001"], now),
     )
     for title, msg, cat in [
@@ -241,7 +258,7 @@ def seed_database(force: bool = False) -> bool:
             (stu_user_ids["1KG24CS001"], title, msg, cat, now),
         )
 
-    # Application 2: Diya (At Library stage)
+    # Application 2: Jahnavi (At Library stage)
     app2 = int(
         db.execute(
             """INSERT INTO no_due_applications
@@ -264,10 +281,10 @@ def seed_database(force: bool = False) -> bool:
     )
     db.execute(
         "INSERT INTO notifications (user_id, title, message, category, is_read, created_at) VALUES (?, ?, ?, 'FACULTY', 0, ?)",
-        (faculty_user_ids["FAC-CSE-01"], "Library Clearance Pending", "Diya Patel (1KG24CS002) passed Faculty review and awaits Library clearance.", now),
+        (faculty_user_ids["FAC-CSE-01"], "Library Clearance Pending", "JAHNAVI N V (1KG24CS002) passed Faculty review and awaits Library clearance.", now),
     )
 
-    # Application 3: Rohan (At Office stage)
+    # Application 3: Bhargav (At Office stage)
     app3 = int(
         db.execute(
             """INSERT INTO no_due_applications
@@ -291,10 +308,10 @@ def seed_database(force: bool = False) -> bool:
     )
     db.execute(
         "INSERT INTO notifications (user_id, title, message, category, is_read, created_at) VALUES (?, ?, ?, 'LIBRARY', 0, ?)",
-        (faculty_user_ids["FAC-CSE-01"], "Office Clearance Pending", "Rohan Verma (1KG24CS003) cleared Library and awaits Office/Accounts verification.", now),
+        (faculty_user_ids["FAC-CSE-01"], "Office Clearance Pending", "Bhargav M Thota (1KG24CS003) cleared Library and awaits Office/Accounts verification.", now),
     )
 
-    # Application 4: Karthik (Rejected at Faculty)
+    # Application 4: Charucharita (Rejected at Faculty)
     app4 = int(
         db.execute(
             """INSERT INTO no_due_applications
