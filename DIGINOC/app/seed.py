@@ -104,9 +104,9 @@ def seed_database(force: bool = False) -> bool:
     # 4. Students covering every realistic workflow state
     students = [
         # Student 1: Fully Approved + Certificate Issued + Eligible for Hall Ticket
-        ("1KG24CS001", "Student@123", "Aarav Sharma", "aarav.cs001@kssem.edu.in", "9900110001", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS001", "Student@123", "CHARITHA A N", "charithaan@kssem.edu.in", "9900110001", "CSE", 6, "2025-2026", "FAC-CSE-01"),
         # Student 2: Faculty Approved, currently at Library stage (has overdue book + fine)
-        ("1KG24CS002", "Student@123", "Diya Patel", "diya.cs002@kssem.edu.in", "9900110002", "CSE", 6, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS002", "Student@123", "JAHNAVI N V", "jahnavinv@kssem.edu.in", "9900110002", "CSE", 6, "2025-2026", "FAC-CSE-01"),
         # Student 3: Faculty & Library Approved, currently at Office stage (has unpaid exam fee + uploaded receipt)
         ("1KG24CS003", "Student@123", "Rohan Verma", "rohan.cs003@kssem.edu.in", "9900110003", "CSE", 6, "2025-2026", "FAC-CSE-01"),
         # Student 4: Fresh student, no application yet (ready to click "Apply for No Due Certificate")
