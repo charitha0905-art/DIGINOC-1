@@ -184,6 +184,24 @@ def test_seeded_applications_have_subject_review_records(app):
     assert rejected_app_reviews == 15
 
 
+def test_seeded_student_and_application_records_use_fifth_semester(app):
+    with app.app_context():
+        db = get_db()
+        student_semesters = {
+            row["semester"] for row in db.execute("SELECT DISTINCT semester FROM student_profiles")
+        }
+        application_semesters = {
+            row["semester"] for row in db.execute("SELECT DISTINCT semester FROM no_due_applications")
+        }
+        old_semester_fee_count = db.execute(
+            "SELECT COUNT(*) FROM fee_records WHERE title LIKE 'Semester 6%'"
+        ).fetchone()[0]
+
+    assert student_semesters == {5}
+    assert application_semesters == {5}
+    assert old_semester_fee_count == 0
+
+
 def test_new_faculty_and_students_are_assigned_to_all_existing_counterparts(app):
     with app.app_context():
         db = get_db()
@@ -851,7 +869,7 @@ def test_admin_kpis_account_crud_and_csv_reports(client):
             "phone": "9900990099",
             "password": "Student@123",
             "department_id": "3",
-            "semester": "6",
+            "semester": "5",
         },
         follow_redirects=True,
     )

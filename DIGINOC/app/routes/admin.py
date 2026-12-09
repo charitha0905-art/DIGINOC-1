@@ -174,7 +174,7 @@ def create_user():
             )
             if role == "STUDENT":
                 dept_id = request.form.get("department_id", type=int)
-                semester = request.form.get("semester", type=int) or 6
+                semester = request.form.get("semester", type=int) or 5
                 acad_year = request.form.get("academic_year", "2025-2026").strip() or "2025-2026"
                 if not dept_id:
                     raise ValueError("Department is required for student accounts.")
