@@ -123,7 +123,7 @@ class TestAuthenticationWithEncryption:
         from app.auth import authenticate_user
 
         with app.app_context():
-            user, error = authenticate_user("1KG24CS003", "Student@123", "STUDENT")
+            user, error = authenticate_user("1KG24CS001", "Student@123", "STUDENT")
             
             assert user is not None
             assert error is None

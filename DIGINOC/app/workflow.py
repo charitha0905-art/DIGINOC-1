@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import secrets
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
+from app.certificate_tokens import _student_verification_token
 from app.db import get_db, transaction, utc_now_iso
 from app.subjects import SUBJECT_FACULTY_ALLOCATIONS
 
@@ -721,7 +721,12 @@ def process_department_decision(
             year_part = datetime.now(timezone.utc).strftime("%Y")
             seq = int(app_row["id"])
             certificate_number = f"NDC-{year_part}-{app_row['dept_code']}-{seq:05d}"
-            token = secrets.token_urlsafe(24)
+            token = _student_verification_token(
+                app_row["student_name"],
+                app_row["usn"],
+                year_part,
+                app_row["id"],
+            )
 
             db.execute(
                 """UPDATE no_due_applications

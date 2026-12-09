@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from app.auth import hash_password
+from app.certificate_tokens import _student_verification_token
 from app.db import get_db, transaction, utc_now_iso
 from app.encryption import encrypt_field
 
@@ -113,6 +114,27 @@ def _sync_faculty_accounts(db, now: str) -> None:
             raise ValueError(f"Faculty profile for '{faculty_id}' has a conflicting faculty ID.")
 
 
+def _refresh_certificate_verification_tokens(db) -> None:
+    certificates = db.execute(
+        """SELECT c.id, c.certificate_number, u.name AS student_name, sp.usn
+           FROM certificates c
+           JOIN student_profiles sp ON sp.id = c.student_id
+           JOIN users u ON u.id = sp.user_id"""
+    ).fetchall()
+    for certificate in certificates:
+        year = certificate["certificate_number"][4:8] if len(certificate["certificate_number"]) >= 8 else "2026"
+        token = _student_verification_token(
+            certificate["student_name"],
+            certificate["usn"],
+            year,
+            int(certificate["id"]),
+        )
+        db.execute(
+            "UPDATE certificates SET verification_token = ? WHERE id = ?",
+            (token, certificate["id"]),
+        )
+
+
 def seed_database(force: bool = False) -> bool:
     """Populate initial demo data if the database is empty. Returns True if seeded."""
     db = get_db()
@@ -120,6 +142,7 @@ def seed_database(force: bool = False) -> bool:
     if existing and existing["cnt"] > 0 and not force:
         with transaction(db):
             _sync_faculty_accounts(db, utc_now_iso())
+            _refresh_certificate_verification_tokens(db)
         return False
 
     now = utc_now_iso()
@@ -343,8 +366,13 @@ def seed_database(force: bool = False) -> bool:
         )
     db.execute(
         """INSERT INTO certificates (certificate_number, application_id, student_id, verification_token, issued_at, is_valid)
-           VALUES ('NDC-2026-CSE-00001', ?, ?, 'KSSEM-VER-2026-CHARITHA-0001', ?, 1)""",
-        (app1, stu_profile_ids["1KG24CS001"], now),
+           VALUES ('NDC-2026-CSE-00001', ?, ?, ?, ?, 1)""",
+        (
+            app1,
+            stu_profile_ids["1KG24CS001"],
+            _student_verification_token("CHARITHA A N", "1KG24CS001", "2026", 1),
+            now,
+        ),
     )
     for title, msg, cat in [
         ("Final No Due Certificate Generated", "Your Digital No Due Certificate (NDC-2026-CSE-00001) is ready for download.", "CERTIFICATE"),

@@ -126,6 +126,40 @@ def test_existing_database_archives_old_faculty_and_adds_requested_roster(tmp_pa
         ).fetchone()[0] == 11
 
 
+def test_existing_seeded_certificates_are_retokenized_without_rebalancing(app):
+    with app.app_context():
+        db = get_db()
+        certificate = db.execute(
+            """SELECT c.id, c.student_id, c.certificate_number, sp.usn, u.name
+               FROM certificates c
+               JOIN student_profiles sp ON sp.id = c.student_id
+               JOIN users u ON u.id = sp.user_id
+               WHERE c.certificate_number = 'NDC-2026-CSE-00001'"""
+        ).fetchone()
+        db.execute(
+            "UPDATE certificates SET verification_token = 'legacy-token' WHERE id = ?",
+            (certificate["id"],),
+        )
+        db.commit()
+
+        assert seed_database() is False
+
+        refreshed = db.execute(
+            "SELECT verification_token FROM certificates WHERE id = ?",
+            (certificate["id"],),
+        ).fetchone()
+        assignment_count = db.execute(
+            "SELECT COUNT(*) FROM student_faculty_assignments WHERE student_id = ?",
+            (certificate["student_id"],),
+        ).fetchone()[0]
+
+    expected_token = (
+        f"KSSEM-VER-2026-CHARITHA-A-N-1KG24CS001-{certificate['id']:04d}"
+    )
+    assert refreshed["verification_token"] == expected_token
+    assert assignment_count == 11
+
+
 def test_every_faculty_is_assigned_to_every_student(app):
     with app.app_context():
         db = get_db()
@@ -699,7 +733,7 @@ def test_library_clearance_guard_inside_faculty_portal(client):
 
 
 def test_office_clearance_guard_and_receipt_upload_flow(client):
-    # Bhargav (1KG24CS002) is at OFFICE stage with unpaid Exam & Other fees
+    # Bhargav (1KG24CS003) is at OFFICE stage with unpaid Exam & Other fees
     login(client, "faculty", "FAC-CSE-02", "Faculty@123")
     blocked = client.post("/api/applications/3/decision", json={"decision": "APPROVED", "stage": "OFFICE"})
     assert blocked.status_code == 400
@@ -707,7 +741,7 @@ def test_office_clearance_guard_and_receipt_upload_flow(client):
     logout(client)
 
     # Bhargav uploads receipt for fee id 8 & 9
-    login(client, "student", "1KG24CS002", "Student@123")
+    login(client, "student", "1KG24CS003", "Student@123")
     for fid in (8, 9):
         up = client.post(
             "/dashboard/student/fees/upload",
@@ -782,14 +816,17 @@ def test_pdf_download_security_and_qr_verification(client):
     assert client.get("/api/certificates/1/pdf").status_code == 403
     logout(client)
 
-    # Charitha (1KG24CS003) can download her own certificate PDF
-    login(client, "student", "1KG24CS003", "Student@123")
+    # Charitha (1KG24CS001) can download her own certificate PDF
+    login(client, "student", "1KG24CS001", "Student@123")
     pdf_res = client.get("/api/certificates/1/pdf")
     assert pdf_res.status_code == 200
     assert pdf_res.mimetype == "application/pdf"
     assert pdf_res.data.startswith(b"%PDF")
 
-    ok_verify = client.get("/verify/NDC-2026-CSE-00001?token=KSSEM-VER-2026-CHARITHA-0001")
+    ok_verify = client.get(
+        "/verify/NDC-2026-CSE-00001"
+        "?token=KSSEM-VER-2026-CHARITHA-A-N-1KG24CS001-0001"
+    )
     assert ok_verify.status_code == 200
     assert b"VERIFIED AUTHENTIC CERTIFICATE" in ok_verify.data
 
