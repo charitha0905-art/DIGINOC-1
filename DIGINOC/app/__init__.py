@@ -69,9 +69,10 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     with app.app_context():
         init_db()
-        from app.migrations import migrate_to_encrypted_fields
+        from app.migrations import migrate_application_subject_reviews, migrate_to_encrypted_fields
         migrate_to_encrypted_fields()
         if app.config.get("AUTO_SEED", True):
             seed_database()
+        migrate_application_subject_reviews()
 
     return app

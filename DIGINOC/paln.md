@@ -76,9 +76,9 @@ Each role has its own dedicated login route and login identifier:
 ## 5. Multi-Department Workflow & Strict Business Logic
 
 ### 5.1 Sequential Approval Pipeline
-1. **Apply (`STUDENT`):** Student clicks **Apply for No Due Certificate** on their dashboard. System creates `NoDueApplication` with `currentStage = FACULTY` and all 3 department statuses `PENDING`. Sends notification to student and assigned faculty.
+1. **Apply (`STUDENT`):** Student clicks **Apply for No Due Certificate** on their dashboard. System creates `NoDueApplication` with `currentStage = FACULTY` and all 3 department statuses `PENDING`. Sends notifications to the student and every active faculty member assigned to them.
 2. **Faculty Verification (`FACULTY`):**
-   - Assigned faculty reviews student details and departmental dues.
+   - Any assigned faculty member can review student details and departmental dues.
    - **Approve:** Sets `facultyStatus = APPROVED`, advances `currentStage = LIBRARY`, notifies student & library staff.
    - **Reject:** Requires non-empty `remarks`. Sets `facultyStatus = REJECTED`, `overallStatus = REJECTED`, notifies student.
 3. **Library Verification (`LIBRARY`):**
@@ -122,7 +122,7 @@ Computed authoritatively from application & certificate state:
 - Consistent card grids, progress bars, sortable/searchable tables, and Yellow/Green/Red status pills.
 
 ### 6.2 Student Dashboard (`/dashboard/student`)
-- **Profile Summary Card:** Student Name, USN, Department, Semester, Academic Year, Assigned Faculty.
+- **Profile Summary Card:** Student Name, USN, Department, Semester, and Academic Year. Any active faculty member in the department may review the student.
 - **Approval Progress Stepper:** Visual 3-step tracker (Faculty -> Library -> Office) + overall progress percentage bar.
 - **Department Status Cards:** Faculty Approval Status, Library Due Status, Office Fee Due Status (with rejection remarks displayed clearly if rejected).
 - **Primary CTA:** Prominent **Apply for No Due Certificate** button (or **Resubmit Application** when rejected, **Download No Due Certificate PDF** when approved).
@@ -134,7 +134,7 @@ Computed authoritatively from application & certificate state:
 
 ### 6.3 Faculty Dashboard (`/dashboard/faculty`)
 - **Assigned Students Overview:** Search by USN/Name, filter by Pending / Approved / Rejected.
-- **Verification Workspace:** View student profile, academic details, and departmental dues checklist.
+- **Verification Workspace:** Any assigned faculty member can view the student profile, academic details, and departmental dues checklist.
 - **Actions:** **Approve** or **Reject** (modal requiring remarks).
 - **History Tab:** View all past approvals/rejections with timestamps and remarks.
 
@@ -163,7 +163,7 @@ Computed authoritatively from application & certificate state:
   - Students with Pending Office Fees
 - **Management Modules:**
   - **Users & Accounts:** Create, edit, activate/deactivate Student, Faculty, Library Staff, and Office Staff accounts.
-  - **Departments & Assignments:** Manage departments and assign students to faculty mentors.
+  - **Departments & Faculty Review Access:** Manage departments; every active faculty account is assigned to every student and may review any request.
   - **Applications Monitor & Audit Log:** Inspect every application, its current stage, and full approval history.
   - **Hall Ticket Eligibility List & Reports:** Filter eligible vs. non-eligible students, export CSV/PDF reports.
 

@@ -1,6 +1,6 @@
 {% extends "layout_dashboard.html" %}
-{% block title %}Departments & Faculty Assignments — Admin Portal{% endblock %}
-{% block page_heading %}Departments &amp; Faculty Assignment{% endblock %}
+{% block title %}Departments & Faculty Review Access — Admin Portal{% endblock %}
+{% block page_heading %}Departments &amp; Faculty Review Access{% endblock %}
 {% block sidebar_nav %}{% include "admin/_nav.html" %}{% endblock %}
 
 {% block content %}
@@ -18,26 +18,15 @@
 
   <div class="card">
     <div class="card-header">
-      <h3 class="card-title">Assign Faculty Mentor to Student</h3>
+      <h3 class="card-title">Faculty Review Access</h3>
     </div>
-    <form method="POST" action="{{ url_for('admin.assign_student_faculty') }}" class="inline-form">
-      <select name="student_id" class="form-control" style="flex:1;min-width:170px;" required>
-        {% for s in student_list %}
-          <option value="{{ s.id }}">{{ s.usn }} — {{ s.name }} ({{ s.dept_code }})</option>
-        {% endfor %}
-      </select>
-      <select name="faculty_id" class="form-control" style="flex:1;min-width:170px;" required>
-        {% for f in faculty_list %}
-          <option value="{{ f.id }}">{{ f.name }} ({{ f.dept_code }})</option>
-        {% endfor %}
-      </select>
-      <button type="submit" class="btn btn-accent">Assign</button>
-    </form>
+    <p style="margin:0;color:var(--slate-700);">
+      Every active faculty member is assigned to every student and may review any student's request.
+    </p>
   </div>
 </div>
 
-<div class="grid grid-2">
-  <div class="card">
+<div class="card">
     <div class="card-header">
       <h3 class="card-title">Departments Overview</h3>
     </div>
@@ -63,34 +52,5 @@
         </tbody>
       </table>
     </div>
-  </div>
-
-  <div class="card">
-    <div class="card-header">
-      <h3 class="card-title">Student-Faculty Mentorship Mapping</h3>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>USN</th>
-            <th>Student</th>
-            <th>Dept</th>
-            <th>Assigned Faculty</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for s in student_list %}
-          <tr>
-            <td><strong>{{ s.usn }}</strong></td>
-            <td>{{ s.name }}</td>
-            <td>{{ s.dept_code }}</td>
-            <td>{{ s.faculty_name or 'Unassigned' }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
 </div>
 {% endblock %}

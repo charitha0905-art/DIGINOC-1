@@ -58,15 +58,12 @@ def dashboard():
     sql = """
         SELECT sp.id AS student_id, sp.usn, sp.semester, sp.academic_year,
                u.name AS student_name, u.is_active, d.code AS dept_code, d.name AS dept_name,
-               fu.name AS faculty_name,
                a.id AS application_id, a.overall_status, a.current_stage,
                a.faculty_status, a.library_status, a.office_status, a.submitted_at, a.completed_at,
                c.id AS certificate_id, c.certificate_number, c.is_valid
         FROM student_profiles sp
         JOIN users u ON u.id = sp.user_id
         JOIN departments d ON d.id = sp.department_id
-        LEFT JOIN faculty_profiles fp ON fp.id = sp.assigned_faculty_id
-        LEFT JOIN users fu ON fu.id = fp.user_id
         LEFT JOIN no_due_applications a ON a.student_id = sp.id
         LEFT JOIN certificates c ON c.application_id = a.id
         WHERE 1=1
@@ -115,13 +112,13 @@ def users():
 
     sql = """
         SELECT u.*, d.code AS dept_code, d.id AS dept_id,
-               sp.usn, sp.semester, sp.academic_year, sp.assigned_faculty_id,
+               sp.usn, sp.semester, sp.academic_year,
                fp.faculty_id AS fac_code, fp.designation
         FROM users u
         LEFT JOIN student_profiles sp ON sp.user_id = u.id
         LEFT JOIN faculty_profiles fp ON fp.user_id = u.id
         LEFT JOIN departments d ON d.id = COALESCE(sp.department_id, fp.department_id)
-        WHERE 1=1
+        WHERE u.login_id NOT LIKE 'ARCHIVED-FAC-%'
     """
     params: list = []
     if role_filter in ("STUDENT", "FACULTY", "LIBRARY", "OFFICE", "ADMIN"):
@@ -135,23 +132,11 @@ def users():
 
     user_rows = [dict(r) for r in db.execute(sql, params).fetchall()]
     departments = [dict(d) for d in db.execute("SELECT * FROM departments ORDER BY code").fetchall()]
-    faculty_list = [
-        dict(f)
-        for f in db.execute(
-            """SELECT fp.id, fp.faculty_id, u.name, d.code AS dept_code
-               FROM faculty_profiles fp
-               JOIN users u ON u.id = fp.user_id
-               JOIN departments d ON d.id = fp.department_id
-               WHERE u.is_active = 1
-               ORDER BY d.code, u.name"""
-        ).fetchall()
-    ]
     return render_template(
         "admin/users.html",
         active_tab="users",
         users=user_rows,
         departments=departments,
-        faculty_list=faculty_list,
         role_filter=role_filter,
         search=search,
     )
@@ -191,14 +176,13 @@ def create_user():
                 dept_id = request.form.get("department_id", type=int)
                 semester = request.form.get("semester", type=int) or 6
                 acad_year = request.form.get("academic_year", "2025-2026").strip() or "2025-2026"
-                assigned_fac_id = request.form.get("assigned_faculty_id", type=int)
                 if not dept_id:
                     raise ValueError("Department is required for student accounts.")
                 stu_id = int(
                     db.execute(
-                        """INSERT INTO student_profiles (user_id, usn, department_id, semester, academic_year, assigned_faculty_id)
-                           VALUES (?, ?, ?, ?, ?, ?)""",
-                        (uid, login_id.upper(), dept_id, semester, acad_year, assigned_fac_id),
+                        """INSERT INTO student_profiles (user_id, usn, department_id, semester, academic_year)
+                           VALUES (?, ?, ?, ?, ?)""",
+                        (uid, login_id.upper(), dept_id, semester, acad_year),
                     ).lastrowid
                 )
                 # Create default mandatory Tuition and Exam fee records for newly created student
@@ -256,14 +240,12 @@ def update_user(user_id: int):
         if user["role"] == "STUDENT":
             dept_id = request.form.get("department_id", type=int)
             semester = request.form.get("semester", type=int)
-            assigned_fac_id = request.form.get("assigned_faculty_id", type=int)
             db.execute(
                 """UPDATE student_profiles
                    SET department_id = COALESCE(?, department_id),
-                       semester = COALESCE(?, semester),
-                       assigned_faculty_id = ?
+                       semester = COALESCE(?, semester)
                    WHERE user_id = ?""",
-                (dept_id, semester, assigned_fac_id, user_id),
+                (dept_id, semester, user_id),
             )
         elif user["role"] == "FACULTY":
             dept_id = request.form.get("department_id", type=int)
@@ -288,14 +270,31 @@ def toggle_user(user_id: int):
         return redirect(url_for("admin.users"))
 
     db = get_db()
-    user = db.execute("SELECT id, login_id, is_active FROM users WHERE id = ?", (user_id,)).fetchone()
+    user = db.execute("SELECT id, login_id, role, is_active FROM users WHERE id = ?", (user_id,)).fetchone()
     if user is None:
         flash("User not found.", "error")
         return redirect(url_for("admin.users"))
 
     next_state = 0 if user["is_active"] else 1
-    db.execute("UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?", (next_state, utc_now_iso(), user_id))
-    db.commit()
+    now = utc_now_iso()
+    with transaction(db):
+        db.execute("UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?", (next_state, now, user_id))
+        if user["role"] == "FACULTY":
+            profile = db.execute(
+                "SELECT id FROM faculty_profiles WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+            if profile is not None and next_state:
+                db.execute(
+                    """INSERT OR IGNORE INTO student_faculty_assignments (student_id, faculty_profile_id)
+                       SELECT id, ? FROM student_profiles""",
+                    (profile["id"],),
+                )
+            elif profile is not None:
+                db.execute(
+                    "DELETE FROM student_faculty_assignments WHERE faculty_profile_id = ?",
+                    (profile["id"],),
+                )
     flash(f"Account '{user['login_id']}' {'activated' if next_state else 'deactivated'}.", "info")
     return redirect(url_for("admin.users"))
 
@@ -309,40 +308,17 @@ def departments():
         for d in db.execute(
             """SELECT d.*,
                       (SELECT COUNT(*) FROM student_profiles sp WHERE sp.department_id = d.id) AS student_count,
-                      (SELECT COUNT(*) FROM faculty_profiles fp WHERE fp.department_id = d.id) AS faculty_count
+                      (SELECT COUNT(*) FROM faculty_profiles fp
+                       JOIN users fu ON fu.id = fp.user_id
+                       WHERE fp.department_id = d.id AND fu.is_active = 1) AS faculty_count
                FROM departments d
                ORDER BY d.code"""
-        ).fetchall()
-    ]
-    faculty_list = [
-        dict(f)
-        for f in db.execute(
-            """SELECT fp.id, fp.faculty_id, fp.designation, fp.department_id, u.name, d.code AS dept_code
-               FROM faculty_profiles fp
-               JOIN users u ON u.id = fp.user_id
-               JOIN departments d ON d.id = fp.department_id
-               ORDER BY d.code, u.name"""
-        ).fetchall()
-    ]
-    student_list = [
-        dict(s)
-        for s in db.execute(
-            """SELECT sp.id, sp.usn, sp.semester, sp.assigned_faculty_id, u.name, d.code AS dept_code,
-                      fu.name AS faculty_name
-               FROM student_profiles sp
-               JOIN users u ON u.id = sp.user_id
-               JOIN departments d ON d.id = sp.department_id
-               LEFT JOIN faculty_profiles fp ON fp.id = sp.assigned_faculty_id
-               LEFT JOIN users fu ON fu.id = fp.user_id
-               ORDER BY sp.usn"""
         ).fetchall()
     ]
     return render_template(
         "admin/departments.html",
         active_tab="departments",
         departments=dept_rows,
-        faculty_list=faculty_list,
-        student_list=student_list,
     )
 
 
@@ -364,22 +340,6 @@ def create_department():
     db.execute("INSERT INTO departments (code, name, created_at) VALUES (?, ?, ?)", (code, name, utc_now_iso()))
     db.commit()
     flash(f"Department {code} - {name} created.", "success")
-    return redirect(url_for("admin.departments"))
-
-
-@admin_bp.route("/departments/assign-student", methods=["POST"])
-@role_required("ADMIN")
-def assign_student_faculty():
-    student_id = request.form.get("student_id", type=int)
-    faculty_id = request.form.get("faculty_id", type=int)
-    if not student_id or not faculty_id:
-        flash("Both student and faculty must be selected.", "error")
-        return redirect(url_for("admin.departments"))
-
-    db = get_db()
-    db.execute("UPDATE student_profiles SET assigned_faculty_id = ? WHERE id = ?", (faculty_id, student_id))
-    db.commit()
-    flash("Faculty mentor assigned successfully.", "success")
     return redirect(url_for("admin.departments"))
 
 

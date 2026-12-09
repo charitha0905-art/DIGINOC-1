@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import io
+from html import escape
+from html.parser import HTMLParser
 
 import pytest
 
 from app import create_app
 from app.db import get_db
+from app.seed import seed_database
 
 
 @pytest.fixture()
@@ -30,28 +33,160 @@ def client(app):
     return app.test_client()
 
 
-def test_student_assignments_are_equal_across_department_faculty(app):
+def test_students_have_no_single_assigned_faculty(app):
+    with app.app_context():
+        rows = get_db().execute(
+            "SELECT assigned_faculty_id FROM student_profiles"
+        ).fetchall()
+        assert rows
+        assert all(row["assigned_faculty_id"] is None for row in rows)
+
+
+def test_active_faculty_roster_matches_subject_mapping(app):
+    expected_names = {
+        "Mrs. Vyshnavi V J",
+        "Mrs. Sushmitha Suresh",
+        "Mrs. Mamatha R",
+        "Mrs. Archana N",
+        "Mrs. Dakshayini G R",
+        "Mrs. Nita Meshram",
+        "Mrs. Meena G",
+        "Ms. S Yasaswini",
+        "Mrs. Bindu K P",
+        "Mrs. Kavitha K S",
+        "Mr. Hanumanth Reddy (Pygenicare)",
+    }
+    with app.app_context():
+        actual_names = {
+            row["name"]
+            for row in get_db().execute(
+                """SELECT u.name FROM users u
+                   WHERE u.role = 'FACULTY' AND u.is_active = 1"""
+            ).fetchall()
+        }
+    assert actual_names == expected_names
+
+
+def test_existing_database_archives_old_faculty_and_adds_requested_roster(tmp_path):
+    database_path = tmp_path / "legacy_faculty.db"
+    legacy_app = create_app(
+        {
+            "TESTING": True,
+            "DATABASE_PATH": str(database_path),
+            "UPLOAD_FOLDER": str(tmp_path / "uploads"),
+            "AUTO_SEED": False,
+        }
+    )
+    with legacy_app.app_context():
+        db = get_db()
+        now = "2026-12-09 00:00:00"
+        department_id = db.execute(
+            """INSERT INTO departments (code, name, created_at)
+               VALUES ('CSE', 'Computer Science & Engineering', ?)""",
+            (now,),
+        ).lastrowid
+        old_user_id = db.execute(
+            """INSERT INTO users (login_id, password_hash, role, name, is_active, created_at, updated_at)
+               VALUES ('FAC-CSE-01', 'test-hash', 'FACULTY', 'Prof. Vidyasre N', 1, ?, ?)""",
+            (now, now),
+        ).lastrowid
+        old_profile_id = db.execute(
+            """INSERT INTO faculty_profiles (user_id, faculty_id, department_id)
+               VALUES (?, 'FAC-CSE-01', ?)""",
+            (old_user_id, department_id),
+        ).lastrowid
+        student_user_id = db.execute(
+            """INSERT INTO users (login_id, password_hash, role, name, is_active, created_at, updated_at)
+               VALUES ('1KG24CS001', 'test-hash', 'STUDENT', 'Test Student', 1, ?, ?)""",
+            (now, now),
+        ).lastrowid
+        student_id = db.execute(
+            """INSERT INTO student_profiles (user_id, usn, department_id, semester, academic_year)
+               VALUES (?, '1KG24CS001', ?, 6, '2026-2027')""",
+            (student_user_id, department_id),
+        ).lastrowid
+        db.commit()
+        assert seed_database() is False
+        assert seed_database() is False
+
+        old_user = db.execute(
+            "SELECT login_id, is_active FROM users WHERE id = ?",
+            (old_user_id,),
+        ).fetchone()
+        assert old_user["login_id"] == "ARCHIVED-FAC-CSE-01"
+        assert old_user["is_active"] == 0
+        assert db.execute(
+            "SELECT COUNT(*) FROM student_faculty_assignments WHERE faculty_profile_id = ?",
+            (old_profile_id,),
+        ).fetchone()[0] == 0
+        assert db.execute(
+            """SELECT COUNT(*) FROM student_faculty_assignments
+               WHERE student_id = ?""",
+            (student_id,),
+        ).fetchone()[0] == 11
+
+
+def test_every_faculty_is_assigned_to_every_student(app):
     with app.app_context():
         db = get_db()
-        rows = db.execute(
-            """SELECT d.code AS department,
-                      fp.faculty_id,
-                      COUNT(*) AS student_count
-               FROM student_profiles sp
-               JOIN departments d ON d.id = sp.department_id
-               JOIN faculty_profiles fp ON fp.id = sp.assigned_faculty_id
-               JOIN users u ON u.id = sp.user_id
-               WHERE u.is_active = 1
-               GROUP BY d.code, fp.faculty_id
-               ORDER BY d.code, fp.faculty_id"""
-        ).fetchall()
+        faculty_count = db.execute("SELECT COUNT(*) FROM faculty_profiles").fetchone()[0]
+        student_count = db.execute("SELECT COUNT(*) FROM student_profiles").fetchone()[0]
+        assignment_count = db.execute("SELECT COUNT(*) FROM student_faculty_assignments").fetchone()[0]
+        assert assignment_count == faculty_count * student_count
 
-        cse_counts = [row["student_count"] for row in rows if row["department"] == "CSE"]
-        ece_counts = [row["student_count"] for row in rows if row["department"] == "ECE"]
-        assert cse_counts
-        assert ece_counts
-        assert max(cse_counts) - min(cse_counts) <= 1
-        assert max(ece_counts) - min(ece_counts) <= 1
+
+def test_seeded_applications_have_subject_review_records(app):
+    with app.app_context():
+        db = get_db()
+        completed_reviews = db.execute(
+            """SELECT COUNT(*) FROM application_subject_reviews
+               WHERE application_id = 1 AND status = 'APPROVED'"""
+        ).fetchone()[0]
+        rejected_app_reviews = db.execute(
+            """SELECT COUNT(*) FROM application_subject_reviews
+               WHERE application_id = 4 AND status = 'PENDING'"""
+        ).fetchone()[0]
+    assert completed_reviews == 15
+    assert rejected_app_reviews == 15
+
+
+def test_new_faculty_and_students_are_assigned_to_all_existing_counterparts(app):
+    with app.app_context():
+        db = get_db()
+        now = "2026-12-09 00:00:00"
+        department_id = db.execute("SELECT id FROM departments WHERE code = 'CSE'").fetchone()["id"]
+        faculty_count = db.execute("SELECT COUNT(*) FROM faculty_profiles").fetchone()[0]
+        student_count = db.execute("SELECT COUNT(*) FROM student_profiles").fetchone()[0]
+
+        student_user_id = db.execute(
+            """INSERT INTO users (login_id, password_hash, role, name, is_active, created_at, updated_at)
+               VALUES ('1KG24CS999', 'test-hash', 'STUDENT', 'Test Student', 1, ?, ?)""",
+            (now, now),
+        ).lastrowid
+        student_id = db.execute(
+            """INSERT INTO student_profiles (user_id, usn, department_id, semester, academic_year)
+               VALUES (?, '1KG24CS999', ?, 6, '2026-2027')""",
+            (student_user_id, department_id),
+        ).lastrowid
+        assert db.execute(
+            "SELECT COUNT(*) FROM student_faculty_assignments WHERE student_id = ?",
+            (student_id,),
+        ).fetchone()[0] == faculty_count
+
+        faculty_user_id = db.execute(
+            """INSERT INTO users (login_id, password_hash, role, name, is_active, created_at, updated_at)
+               VALUES ('FAC-CSE-99', 'test-hash', 'FACULTY', 'Test Faculty', 1, ?, ?)""",
+            (now, now),
+        ).lastrowid
+        faculty_id = db.execute(
+            """INSERT INTO faculty_profiles (user_id, faculty_id, department_id, designation)
+               VALUES (?, 'FAC-CSE-99', ?, 'Assistant Professor')""",
+            (faculty_user_id, department_id),
+        ).lastrowid
+        assert db.execute(
+            "SELECT COUNT(*) FROM student_faculty_assignments WHERE faculty_profile_id = ?",
+            (faculty_id,),
+        ).fetchone()[0] == student_count + 1
 
 
 def login(client, portal: str, login_id: str, password: str):
@@ -64,6 +199,315 @@ def login(client, portal: str, login_id: str, password: str):
 
 def logout(client):
     return client.get("/logout", follow_redirects=False)
+
+
+def get_subject_review_id(app, application_id, faculty_login_id):
+    with app.app_context():
+        row = get_db().execute(
+            """SELECT sr.id
+               FROM application_subject_reviews sr
+               JOIN faculty_profiles fp ON fp.id = sr.faculty_profile_id
+               JOIN users u ON u.id = fp.user_id
+               WHERE sr.application_id = ? AND u.login_id = ?
+               ORDER BY sr.id
+               LIMIT 1""",
+            (application_id, faculty_login_id),
+        ).fetchone()
+    assert row is not None
+    return int(row["id"])
+
+
+def get_subject_review_assignments(app, application_id):
+    with app.app_context():
+        rows = get_db().execute(
+            """SELECT sr.id, sr.subject_name, u.login_id
+               FROM application_subject_reviews sr
+               JOIN faculty_profiles fp ON fp.id = sr.faculty_profile_id
+               JOIN users u ON u.id = fp.user_id
+               WHERE sr.application_id = ?
+               ORDER BY sr.id""",
+            (application_id,),
+        ).fetchall()
+    return [(int(row["id"]), row["subject_name"], row["login_id"]) for row in rows]
+
+
+def test_each_faculty_sees_all_students(app, client):
+    with app.app_context():
+        db = get_db()
+        faculty = db.execute(
+            """SELECT fp.faculty_id, d.code AS dept_code
+               FROM faculty_profiles fp
+               JOIN departments d ON d.id = fp.department_id
+               JOIN users u ON u.id = fp.user_id
+               WHERE u.is_active = 1
+               ORDER BY fp.faculty_id"""
+        ).fetchall()
+        student_usns = [
+            row["usn"]
+            for row in db.execute(
+                "SELECT usn FROM student_profiles ORDER BY usn"
+            ).fetchall()
+        ]
+
+    for faculty_row in faculty:
+        assert login(client, "faculty", faculty_row["faculty_id"], "Faculty@123").status_code == 302
+        response = client.get("/dashboard/faculty/")
+        assert response.status_code == 200
+        for usn in student_usns:
+            assert usn.encode() in response.data
+        logout(client)
+
+
+def test_library_and_office_accounts_login_through_faculty_portal(client):
+    assert login(client, "faculty", "LIB-01", "Lib@123").status_code == 302
+    library_user = client.get("/api/auth/me").get_json()["user"]
+    assert library_user["role"] == "LIBRARY"
+    assert client.get("/dashboard/library/").status_code == 200
+    logout(client)
+
+    assert login(client, "faculty", "OFF-01", "Office@123").status_code == 302
+    office_user = client.get("/api/auth/me").get_json()["user"]
+    assert office_user["role"] == "OFFICE"
+    assert client.get("/dashboard/office/").status_code == 200
+    logout(client)
+
+
+def test_any_faculty_can_approve_only_their_assigned_subject(app, client):
+    login(client, "student", "1KG24CS004", "Student@123")
+    submission = client.post("/api/applications/apply", json={})
+    assert submission.status_code == 201
+    application_id = submission.get_json()["application_id"]
+    student_dashboard = client.get("/dashboard/student/")
+    assert b"Subject Approval Details" in student_dashboard.data
+    assert b"15" in student_dashboard.data
+    logout(client)
+
+    subject_review_id = get_subject_review_id(app, application_id, "FAC-CSE-04")
+    other_subject_review_id = get_subject_review_id(app, application_id, "FAC-CSE-01")
+    login(client, "faculty", "FAC-CSE-04", "Faculty@123")
+    forbidden = client.post(
+        f"/api/applications/{application_id}/decision",
+        json={
+            "decision": "APPROVED",
+            "stage": "FACULTY",
+            "subject_review_id": other_subject_review_id,
+        },
+    )
+    assert forbidden.status_code == 403
+    approval = client.post(
+        f"/api/applications/{application_id}/decision",
+        json={
+            "decision": "APPROVED",
+            "stage": "FACULTY",
+            "subject_review_id": subject_review_id,
+        },
+    )
+    assert approval.status_code == 200
+    assert approval.get_json()["faculty_status"] == "PENDING"
+    assert approval.get_json()["remaining_subject_reviews"] == 14
+
+
+def test_faculty_can_approve_their_subject_across_departments(app, client):
+    login(client, "student", "1KG24EC001", "Student@123")
+    submission = client.post("/api/applications/apply", json={})
+    assert submission.status_code == 201
+    application_id = submission.get_json()["application_id"]
+    logout(client)
+
+    subject_review_id = get_subject_review_id(app, application_id, "FAC-CSE-01")
+    login(client, "faculty", "FAC-CSE-01", "Faculty@123")
+    approval = client.post(
+        f"/api/applications/{application_id}/decision",
+        json={
+            "decision": "APPROVED",
+            "stage": "FACULTY",
+            "subject_review_id": subject_review_id,
+        },
+    )
+    assert approval.status_code == 200
+
+
+def test_subject_rejection_resubmission_preserves_other_subject_approvals(app, client):
+    login(client, "student", "1KG24CS004", "Student@123")
+    submission = client.post("/api/applications/apply", json={})
+    assert submission.status_code == 201
+    application_id = submission.get_json()["application_id"]
+    logout(client)
+
+    approved_review_id = get_subject_review_id(app, application_id, "FAC-CSE-01")
+    rejected_review_id = get_subject_review_id(app, application_id, "FAC-CSE-05")
+    login(client, "faculty", "FAC-CSE-01", "Faculty@123")
+    approved = client.post(
+        f"/api/applications/{application_id}/decision",
+        json={
+            "decision": "APPROVED",
+            "stage": "FACULTY",
+            "subject_review_id": approved_review_id,
+        },
+    )
+    assert approved.status_code == 200
+    logout(client)
+
+    login(client, "faculty", "FAC-CSE-05", "Faculty@123")
+    rejected = client.post(
+        f"/api/applications/{application_id}/decision",
+        json={
+            "decision": "REJECTED",
+            "remarks": "Please resolve the Web Technology Lab issue.",
+            "stage": "FACULTY",
+            "subject_review_id": rejected_review_id,
+        },
+    )
+    assert rejected.status_code == 200
+    logout(client)
+
+    login(client, "student", "1KG24CS004", "Student@123")
+    resubmission = client.post("/api/applications/resubmit", json={})
+    assert resubmission.status_code == 200
+    logout(client)
+
+    with app.app_context():
+        db = get_db()
+        statuses = {
+            row["status"]: row["count"]
+            for row in db.execute(
+                """SELECT status, COUNT(*) AS count
+                   FROM application_subject_reviews
+                   WHERE application_id = ?
+                   GROUP BY status""",
+                (application_id,),
+            ).fetchall()
+        }
+    assert statuses == {"APPROVED": 1, "PENDING": 14}
+
+
+def test_application_submission_notifies_every_assigned_faculty(app, client):
+    login(client, "student", "1KG24CS004", "Student@123")
+    submission = client.post("/api/applications/apply", json={})
+    assert submission.status_code == 201
+
+    with app.app_context():
+        db = get_db()
+        expected_faculty = {
+            row["login_id"]
+            for row in db.execute(
+                "SELECT login_id FROM users WHERE role = 'FACULTY' AND is_active = 1"
+            ).fetchall()
+        }
+        notified_faculty = {
+            row["login_id"]
+            for row in db.execute(
+                """SELECT DISTINCT u.login_id
+                   FROM notifications n
+                   JOIN users u ON u.id = n.user_id
+                   WHERE n.title = 'New No Due Request'
+                     AND n.message LIKE '%1KG24CS004%'"""
+            ).fetchall()
+        }
+    assert notified_faculty == expected_faculty
+
+    for login_id in sorted(expected_faculty):
+        assert login(client, "faculty", login_id, "Faculty@123").status_code == 302
+        response = client.get("/dashboard/faculty/")
+        assert response.status_code == 200
+        assert b"New No Due Request" in response.data
+        assert b"1KG24CS004" in response.data
+        logout(client)
+
+
+@pytest.mark.parametrize(
+    ("faculty_id", "expected_subjects"),
+    [
+        ("FAC-CSE-01", ["Software Engineering & Project Management"]),
+        ("FAC-CSE-02", ["Computer Networks", "Computer Networks Laboratory"]),
+        ("FAC-CSE-03", ["Computer Networks Laboratory", "Unix System Programming"]),
+        ("FAC-CSE-04", ["Theory of Computation", "Web Technology Lab"]),
+        ("FAC-CSE-05", ["Web Technology Lab"]),
+        ("FAC-CSE-06", ["Mini Project"]),
+        ("FAC-CSE-07", ["Mini Project", "Research Methodology and IPR"]),
+        ("FAC-CSE-08", ["Environmental Studies"]),
+        ("FAC-CSE-09", ["National Service Scheme"]),
+        ("FAC-CSE-10", ["Physical Education (PE) (Sports and Athletics)"]),
+        ("FAC-CSE-11", ["Skill Lab"]),
+    ],
+)
+def test_faculty_dashboard_displays_own_subjects(client, faculty_id, expected_subjects):
+    assert login(client, "faculty", faculty_id, "Faculty@123").status_code == 302
+    response = client.get("/dashboard/faculty/")
+    assert response.status_code == 200
+    for subject_name in expected_subjects:
+        assert escape(subject_name).encode() in response.data
+    logout(client)
+
+
+class SubjectAllocationTableParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_target_table = False
+        self.current_cell = None
+        self.current_row = None
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "table" and attributes.get("id") == "subject-faculty-allocation":
+            self.in_target_table = True
+        elif self.in_target_table and tag == "tr":
+            self.current_row = []
+        elif self.in_target_table and tag in {"th", "td"}:
+            self.current_cell = []
+
+    def handle_data(self, data):
+        if self.current_cell is not None:
+            self.current_cell.append(data)
+
+    def handle_endtag(self, tag):
+        if not self.in_target_table:
+            return
+        if tag in {"th", "td"} and self.current_cell is not None:
+            self.current_row.append("".join(self.current_cell).strip())
+            self.current_cell = None
+        elif tag == "tr" and self.current_row is not None:
+            self.rows.append(self.current_row)
+            self.current_row = None
+        elif tag == "table":
+            self.in_target_table = False
+
+
+def test_every_student_sees_identical_ordered_subject_faculty_allocation(app, client):
+    expected_rows = [
+        ["Subject Code", "Subject Name", "Faculty Assigned"],
+        ["BCS501", "Software Engineering & Project Management", "Mrs. Vyshnavi V J"],
+        ["BCS502", "Computer Networks", "Mrs. Sushmitha Suresh"],
+        ["BCS502", "Computer Networks Laboratory", "Mrs. Sushmitha Suresh & Mrs. Mamatha R"],
+        ["BCS503", "Theory of Computation", "Mrs. Archana N"],
+        ["BCSL504", "Web Technology Lab", "Mrs. Dakshayini G R & Mrs. Archana N"],
+        ["BCS515C", "Unix System Programming", "Mrs. Mamatha R"],
+        ["BCS586", "Mini Project", "Mrs. Nita Meshram & Mrs. Meena G"],
+        ["BRMK557", "Research Methodology and IPR", "Mrs. Meena G"],
+        ["BESK508", "Environmental Studies", "Ms. S Yasaswini"],
+        ["BNSK559", "National Service Scheme", "Mrs. Bindu K P"],
+        ["BPEK559", "Physical Education (PE) (Sports and Athletics)", "Mrs. Kavitha K S"],
+        ["—", "Skill Lab", "Mr. Hanumanth Reddy (Pygenicare)"],
+    ]
+
+    with app.app_context():
+        student_ids = [
+            row["login_id"]
+            for row in get_db().execute(
+                "SELECT login_id FROM users WHERE role = 'STUDENT' ORDER BY login_id"
+            ).fetchall()
+        ]
+
+    assert student_ids
+    for student_id in student_ids:
+        assert login(client, "student", student_id, "Student@123").status_code == 302
+        response = client.get("/dashboard/student/")
+        assert response.status_code == 200
+
+        parser = SubjectAllocationTableParser()
+        parser.feed(response.get_data(as_text=True))
+        assert parser.rows == expected_rows
 
 
 def test_student_and_faculty_portals_with_rbac_isolation(client):
@@ -115,7 +559,7 @@ def test_student_and_faculty_portals_with_rbac_isolation(client):
     assert client.get("/dashboard/office/").status_code == 200
 
 
-def test_full_sequential_workflow_via_faculty_portal_and_certificate_generation(client):
+def test_full_subject_workflow_via_unified_portal_and_certificate_generation(app, client):
     # Student 1KG24EC001 (Aditha) has all fees paid & no library dues -> ready to apply
     login(client, "student", "1KG24EC001", "Student@123")
     dash = client.get("/dashboard/student/")
@@ -129,34 +573,94 @@ def test_full_sequential_workflow_via_faculty_portal_and_certificate_generation(
     logout(client)
 
     # Library stage cannot be approved before Faculty stage approves
-    login(client, "faculty", "FAC-ECE-01", "Faculty@123")
+    login(client, "faculty", "FAC-CSE-02", "Faculty@123")
     premature = client.post(f"/api/applications/{app_id}/decision", json={"decision": "APPROVED", "stage": "LIBRARY"})
     assert premature.status_code == 400
     assert b"after Faculty approval" in premature.data
     logout(client)
 
-    # Wrong faculty (FAC-CSE-01) cannot approve ECE student's Faculty stage
-    login(client, "faculty", "FAC-CSE-01", "Faculty@123")
-    wrong_fac = client.post(f"/api/applications/{app_id}/decision", json={"decision": "APPROVED", "stage": "FACULTY"})
-    assert wrong_fac.status_code == 403
+    # Every mapped subject-faculty assignment must approve independently.
+    review_assignments = get_subject_review_assignments(app, app_id)
+    assert len(review_assignments) == 15
+    co_taught_reviews = [
+        review for review in review_assignments
+        if review[1] == "Computer Networks Laboratory"
+    ]
+    assert len(co_taught_reviews) == 2
+    held_review = co_taught_reviews[-1]
+    for review_id, _subject_name, faculty_id in review_assignments:
+        if review_id == held_review[0]:
+            continue
+        login(client, "faculty", faculty_id, "Faculty@123")
+        review = client.post(
+            f"/api/applications/{app_id}/decision",
+            json={
+                "decision": "APPROVED",
+                "stage": "FACULTY",
+                "subject_review_id": review_id,
+            },
+        )
+        assert review.status_code == 200
+        logout(client)
+
+    with app.app_context():
+        db = get_db()
+        application = db.execute(
+            "SELECT faculty_status, current_stage FROM no_due_applications WHERE id = ?",
+            (app_id,),
+        ).fetchone()
+        remaining_reviews = db.execute(
+            """SELECT COUNT(*) FROM application_subject_reviews
+               WHERE application_id = ? AND status != 'APPROVED'""",
+            (app_id,),
+        ).fetchone()[0]
+        assert application["faculty_status"] == "PENDING"
+        assert application["current_stage"] == "FACULTY"
+        assert remaining_reviews == 1
+        assert db.execute(
+            "SELECT COUNT(*) FROM certificates WHERE application_id = ?",
+            (app_id,),
+        ).fetchone()[0] == 0
+
+    last_review_id, _, last_faculty_id = held_review
+    login(client, "faculty", last_faculty_id, "Faculty@123")
+    final_subject_review = client.post(
+        f"/api/applications/{app_id}/decision",
+        json={
+            "decision": "APPROVED",
+            "stage": "FACULTY",
+            "subject_review_id": last_review_id,
+        },
+    )
+    assert final_subject_review.status_code == 200
     logout(client)
 
-    # Assigned ECE Faculty approves Faculty stage, then Library stage, then Office stage
-    login(client, "faculty", "FAC-ECE-01", "Faculty@123")
-    ok_fac = client.post(f"/api/applications/{app_id}/decision", json={"decision": "APPROVED", "stage": "FACULTY"})
-    assert ok_fac.status_code == 200
-    assert ok_fac.get_json()["certificate_number"] is None
+    with app.app_context():
+        db = get_db()
+        application = db.execute(
+            "SELECT faculty_status, current_stage FROM no_due_applications WHERE id = ?",
+            (app_id,),
+        ).fetchone()
+        assert application["faculty_status"] == "APPROVED"
+        assert application["current_stage"] == "LIBRARY"
+        assert db.execute(
+            "SELECT COUNT(*) FROM certificates WHERE application_id = ?",
+            (app_id,),
+        ).fetchone()[0] == 0
 
-    # Office cannot approve before Library approves
+    # Office clearance cannot begin before the Library stage has passed.
+    login(client, "faculty", "OFF-01", "Office@123")
     premature_off = client.post(f"/api/applications/{app_id}/decision", json={"decision": "APPROVED", "stage": "OFFICE"})
     assert premature_off.status_code == 400
+    logout(client)
 
-    # Library stage approves
+    login(client, "faculty", "LIB-01", "Lib@123")
     ok_lib = client.post(f"/api/applications/{app_id}/decision", json={"decision": "APPROVED", "stage": "LIBRARY"})
     assert ok_lib.status_code == 200
     assert ok_lib.get_json()["certificate_number"] is None
+    logout(client)
 
-    # Office stage approves -> automatically triggers Certificate generation
+    login(client, "faculty", "OFF-01", "Office@123")
     ok_off = client.post(f"/api/applications/{app_id}/decision", json={"decision": "APPROVED", "stage": "OFFICE"})
     assert ok_off.status_code == 200
     cert_num = ok_off.get_json()["certificate_number"]
@@ -225,7 +729,7 @@ def test_office_clearance_guard_and_receipt_upload_flow(client):
     assert res_ok.get_json()["certificate_number"] is not None
 
 
-def test_rejection_mandatory_remarks_and_resubmission(client):
+def test_rejection_mandatory_remarks_and_subject_resubmission(app, client):
     # Charucharita (1KG24EC002) is currently REJECTED by Faculty (has uncleared lab due id 2)
     login(client, "student", "1KG24EC002", "Student@123")
     ht = client.get("/dashboard/student/hall-ticket")
@@ -234,17 +738,42 @@ def test_rejection_mandatory_remarks_and_resubmission(client):
     assert res.status_code == 200
     logout(client)
 
-    login(client, "faculty", "FAC-ECE-02", "Faculty@123")
-    no_rem = client.post("/api/applications/4/decision", json={"decision": "REJECTED", "remarks": "", "stage": "FACULTY"})
+    subject_review_id = get_subject_review_id(app, 4, "FAC-CSE-05")
+    login(client, "faculty", "FAC-CSE-05", "Faculty@123")
+    no_rem = client.post(
+        "/api/applications/4/decision",
+        json={
+            "decision": "REJECTED",
+            "remarks": "",
+            "stage": "FACULTY",
+            "subject_review_id": subject_review_id,
+        },
+    )
     assert no_rem.status_code == 400
     assert b"Remarks are mandatory" in no_rem.data
 
-    blocked = client.post("/api/applications/4/decision", json={"decision": "APPROVED", "stage": "FACULTY"})
+    blocked = client.post(
+        "/api/applications/4/decision",
+        json={
+            "decision": "APPROVED",
+            "stage": "FACULTY",
+            "subject_review_id": subject_review_id,
+        },
+    )
     assert blocked.status_code == 400
 
     client.post("/dashboard/faculty/dues/2/clear")
-    ok = client.post("/api/applications/4/decision", json={"decision": "APPROVED", "stage": "FACULTY"})
+    ok = client.post(
+        "/api/applications/4/decision",
+        json={
+            "decision": "APPROVED",
+            "stage": "FACULTY",
+            "subject_review_id": subject_review_id,
+        },
+    )
     assert ok.status_code == 200
+    assert ok.get_json()["faculty_status"] == "PENDING"
+    assert ok.get_json()["remaining_subject_reviews"] == 14
 
 
 def test_pdf_download_security_and_qr_verification(client):

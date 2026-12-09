@@ -6,7 +6,7 @@ import os
 
 from flask import Blueprint, Response, abort, current_app, g, jsonify, request, send_from_directory, url_for
 
-from app.auth import SLUG_TO_ROLE, authenticate_user, login_user_session, logout_user_session, role_required
+from app.auth import SLUG_TO_ROLE, authenticate_portal_user, login_user_session, logout_user_session, role_required
 from app.db import get_db
 from app.pdf_generator import generate_certificate_pdf
 from app.workflow import WorkflowError, process_department_decision, resubmit_application, submit_application
@@ -25,7 +25,11 @@ def api_login():
     portal = str(data.get("portal", "student")).lower()
     if portal not in SLUG_TO_ROLE:
         return jsonify({"error": "Invalid portal."}), 400
-    user, err = authenticate_user(str(data.get("login_id", "")), str(data.get("password", "")), SLUG_TO_ROLE[portal])
+    user, err = authenticate_portal_user(
+        str(data.get("login_id", "")),
+        str(data.get("password", "")),
+        portal,
+    )
     if err:
         return jsonify({"error": err}), 401
     login_user_session(user)
@@ -101,6 +105,13 @@ def api_resubmit():
 @role_required("FACULTY", "LIBRARY", "OFFICE")
 def api_decide(app_id: int):
     data = request.get_json(silent=True) or {}
+    raw_subject_review_id = data.get("subject_review_id")
+    try:
+        subject_review_id = int(raw_subject_review_id) if raw_subject_review_id is not None else None
+    except (TypeError, ValueError):
+        return jsonify({"error": "subject_review_id must be a positive integer."}), 400
+    if subject_review_id is not None and subject_review_id < 1:
+        return jsonify({"error": "subject_review_id must be a positive integer."}), 400
     try:
         result = process_department_decision(
             app_id,
@@ -108,6 +119,7 @@ def api_decide(app_id: int):
             str(data.get("decision", "")),
             str(data.get("remarks", "")),
             stage=data.get("stage"),
+            subject_review_id=subject_review_id,
         )
         return jsonify(result), 200
     except WorkflowError as exc:
@@ -188,7 +200,7 @@ def download_certificate_pdf(cert_id: int):
             }
 
     cert_data = dict(cert)
-    cert_data["faculty_approver"] = approver_map.get("FACULTY", {}).get("name", "Assigned Faculty")
+    cert_data["faculty_approver"] = approver_map.get("FACULTY", {}).get("name", "Department Faculty")
     cert_data["faculty_date"] = approver_map.get("FACULTY", {}).get("date", cert["issued_at"][:10])
     cert_data["library_approver"] = approver_map.get("LIBRARY", {}).get("name", "Library Dept.")
     cert_data["library_date"] = approver_map.get("LIBRARY", {}).get("date", cert["issued_at"][:10])

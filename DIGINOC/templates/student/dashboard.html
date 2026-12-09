@@ -15,7 +15,6 @@
         <span><strong>Department:</strong> {{ student.dept_name }} ({{ student.dept_code }})</span>
         <span><strong>Semester:</strong> {{ student.semester }}</span>
         <span><strong>Academic Year:</strong> {{ student.academic_year }}</span>
-        <span><strong>Assigned Faculty:</strong> {{ student.faculty_name or 'Unassigned' }}</span>
       </div>
       <div style="margin-top:8px;font-size:0.84rem;color:var(--slate-500);">
         Email: {{ student.email }} | Phone: {{ student.phone or 'N/A' }}
@@ -27,6 +26,9 @@
         <form method="POST" action="{{ url_for('student.apply_no_due') }}">
           <button type="submit" class="btn btn-accent btn-lg">Apply for No Due Certificate</button>
         </form>
+        <span style="max-width:260px;text-align:right;font-size:0.78rem;color:var(--slate-500);">
+          Submitting sends your request to all active faculty listed in the subject allocation below.
+        </span>
       {% elif application.overall_status == 'REJECTED' %}
         <form method="POST" action="{{ url_for('student.resubmit_no_due') }}">
           <button type="submit" class="btn btn-danger btn-lg">Resubmit No Due Application</button>
@@ -40,6 +42,32 @@
         <button type="button" class="btn btn-outline btn-lg" disabled>Application In Review ({{ application.current_stage }})</button>
       {% endif %}
     </div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Subject &amp; Faculty Allocation</h3>
+  </div>
+  <div class="table-wrap">
+    <table id="subject-faculty-allocation">
+      <thead>
+        <tr>
+          <th>Subject Code</th>
+          <th>Subject Name</th>
+          <th>Faculty Assigned</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for code, name, faculty in subject_allocations %}
+          <tr>
+            <td>{{ code }}</td>
+            <td>{{ name }}</td>
+            <td>{{ faculty }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
 
@@ -106,7 +134,8 @@
         <span class="badge badge-{{ f_st | lower }}">{{ f_st }}</span>
       </div>
       <div style="font-size:0.83rem;color:var(--slate-700);margin-top:8px;">
-        Mentor: {{ student.faculty_name or 'N/A' }}<br>
+        Each assigned faculty member must approve their subject.<br>
+        Subject approvals: {{ subject_reviews | selectattr('status', 'equalto', 'APPROVED') | list | length }} / {{ subject_reviews | length }}<br>
         Pending Departmental Dues: {{ blockers.departmental_pending | length }}
       </div>
       {% if stage_remarks.get('FACULTY') %}
@@ -151,6 +180,46 @@
     </div>
   </div>
 </div>
+
+{% if application %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Subject Approval Details</h3>
+  </div>
+  <p style="font-size:0.86rem;color:var(--slate-500);margin-top:0;">
+    Both faculty members must approve when a subject is co-taught. Library and Office clearances follow after every subject is approved.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Subject Code</th>
+          <th>Subject Name</th>
+          <th>Faculty</th>
+          <th>Approval</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for review in subject_reviews %}
+          <tr>
+            <td>{{ review.subject_code }}</td>
+            <td>{{ review.subject_name }}</td>
+            <td>{{ review.faculty_name }}</td>
+            <td>
+              <span class="badge badge-{{ review.status | lower }}">{{ review.status }}</span>
+              {% if review.remarks %}
+                <div style="font-size:0.78rem;color:var(--slate-500);margin-top:4px;">{{ review.remarks }}</div>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" style="text-align:center;color:var(--slate-500);">Subject approval details are not available.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
 <!-- Quick Previews: Recent Notifications & History -->
 <div class="grid grid-2">

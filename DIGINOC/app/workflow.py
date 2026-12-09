@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.db import get_db, transaction, utc_now_iso
+from app.subjects import SUBJECT_FACULTY_ALLOCATIONS
 
 DAILY_LIBRARY_FINE = 5.0
 
@@ -49,6 +50,53 @@ def notify_role(
     rows = db.execute("SELECT id FROM users WHERE role = ? AND is_active = 1", (role,)).fetchall()
     for row in rows:
         create_notification(db, int(row["id"]), title, message, category, created_at)
+
+
+def _assigned_faculty_user_ids(db: sqlite3.Connection, student_id: int) -> list[int]:
+    rows = db.execute(
+        """SELECT DISTINCT fp.user_id
+           FROM student_faculty_assignments sfa
+           JOIN faculty_profiles fp ON fp.id = sfa.faculty_profile_id
+           JOIN users u ON u.id = fp.user_id
+           WHERE sfa.student_id = ? AND u.is_active = 1
+           ORDER BY u.name COLLATE NOCASE""",
+        (student_id,),
+    ).fetchall()
+    return [int(row["user_id"]) for row in rows]
+
+
+def _create_application_subject_reviews(
+    db: sqlite3.Connection,
+    application_id: int,
+    student_id: int,
+    created_at: str,
+) -> None:
+    rows = db.execute(
+        """SELECT fp.id, u.name
+           FROM student_faculty_assignments sfa
+           JOIN faculty_profiles fp ON fp.id = sfa.faculty_profile_id
+           JOIN users u ON u.id = fp.user_id
+           WHERE sfa.student_id = ? AND u.is_active = 1""",
+        (student_id,),
+    ).fetchall()
+    profiles_by_name: dict[str, list[int]] = {}
+    for row in rows:
+        profiles_by_name.setdefault(row["name"], []).append(int(row["id"]))
+
+    for subject_code, subject_name, faculty_names in SUBJECT_FACULTY_ALLOCATIONS:
+        for faculty_name in faculty_names.split(" & "):
+            faculty_profile_ids = profiles_by_name.get(faculty_name, [])
+            if len(faculty_profile_ids) != 1:
+                raise WorkflowError(
+                    f"Cannot route {subject_name}: exactly one active assigned profile is required for {faculty_name}.",
+                    400,
+                )
+            db.execute(
+                """INSERT INTO application_subject_reviews
+                   (application_id, subject_code, subject_name, faculty_profile_id, created_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (application_id, subject_code, subject_name, faculty_profile_ids[0], created_at),
+            )
 
 
 def compute_hall_ticket_status(application: dict[str, Any] | sqlite3.Row | None, certificate: dict[str, Any] | sqlite3.Row | None) -> dict[str, str]:
@@ -131,11 +179,9 @@ def submit_application(student_user_id: int) -> int:
     """Submit a new No Due application for the logged-in student."""
     db = get_db()
     student = db.execute(
-        """SELECT sp.*, u.name AS student_name, d.code AS dept_code, fp.user_id AS faculty_user_id
+        """SELECT sp.*, u.name AS student_name
            FROM student_profiles sp
            JOIN users u ON u.id = sp.user_id
-           JOIN departments d ON d.id = sp.department_id
-           LEFT JOIN faculty_profiles fp ON fp.id = sp.assigned_faculty_id
            WHERE sp.user_id = ?""",
         (student_user_id,),
     ).fetchone()
@@ -149,8 +195,9 @@ def submit_application(student_user_id: int) -> int:
     if existing is not None:
         raise WorkflowError("You have already submitted a No Due application.", 400)
 
-    if not student["assigned_faculty_id"] or not student["faculty_user_id"]:
-        raise WorkflowError("No faculty mentor is assigned to your profile yet. Contact Admin.", 400)
+    faculty_user_ids = _assigned_faculty_user_ids(db, int(student["id"]))
+    if not faculty_user_ids:
+        raise WorkflowError("No active faculty are assigned to review your request. Contact Admin.", 400)
 
     now = utc_now_iso()
     with transaction(db):
@@ -162,6 +209,7 @@ def submit_application(student_user_id: int) -> int:
             (student["id"], student["academic_year"], student["semester"], now, now),
         )
         app_id = int(cur.lastrowid)
+        _create_application_subject_reviews(db, app_id, int(student["id"]), now)
         db.execute(
             """INSERT INTO approval_history (application_id, stage, action, actor_user_id, remarks, created_at)
                VALUES (?, 'STUDENT', 'SUBMITTED', ?, 'Student submitted No Due Certificate request.', ?)""",
@@ -171,18 +219,19 @@ def submit_application(student_user_id: int) -> int:
             db,
             student_user_id,
             "No Due Request Submitted",
-            f"Your No Due application for Semester {student['semester']} ({student['academic_year']}) has been sent to your assigned faculty.",
+            f"Your No Due application for Semester {student['semester']} ({student['academic_year']}) has been sent to all assigned faculty.",
             "SUBMISSION",
             now,
         )
-        create_notification(
-            db,
-            int(student["faculty_user_id"]),
-            "New No Due Request Assigned",
-            f"{student['student_name']} ({student['usn']}) submitted a No Due Certificate request for your verification.",
-            "SUBMISSION",
-            now,
-        )
+        for faculty_user_id in faculty_user_ids:
+            create_notification(
+                db,
+                faculty_user_id,
+                "New No Due Request",
+                f"{student['student_name']} ({student['usn']}) submitted a No Due Certificate request for faculty review.",
+                "SUBMISSION",
+                now,
+            )
     return app_id
 
 
@@ -190,10 +239,9 @@ def resubmit_application(student_user_id: int) -> int:
     """Resubmit a previously rejected No Due application after dues are addressed."""
     db = get_db()
     student = db.execute(
-        """SELECT sp.*, u.name AS student_name, fp.user_id AS faculty_user_id
+        """SELECT sp.*, u.name AS student_name
            FROM student_profiles sp
            JOIN users u ON u.id = sp.user_id
-           LEFT JOIN faculty_profiles fp ON fp.id = sp.assigned_faculty_id
            WHERE sp.user_id = ?""",
         (student_user_id,),
     ).fetchone()
@@ -220,6 +268,14 @@ def resubmit_application(student_user_id: int) -> int:
     else:
         next_stage = "OFFICE"
 
+    faculty_user_ids = (
+        _assigned_faculty_user_ids(db, int(student["id"]))
+        if next_stage == "FACULTY"
+        else []
+    )
+    if next_stage == "FACULTY" and not faculty_user_ids:
+        raise WorkflowError("No active faculty are assigned to review your request. Contact Admin.", 400)
+
     now = utc_now_iso()
     with transaction(db):
         db.execute(
@@ -234,6 +290,13 @@ def resubmit_application(student_user_id: int) -> int:
                WHERE id = ?""",
             (next_stage, faculty_status, library_status, office_status, now, now, app_row["id"]),
         )
+        if next_stage == "FACULTY":
+            db.execute(
+                """UPDATE application_subject_reviews
+                   SET status = 'PENDING', remarks = '', reviewed_by_user_id = NULL, reviewed_at = NULL
+                   WHERE application_id = ? AND status = 'REJECTED'""",
+                (app_row["id"],),
+            )
         db.execute(
             """INSERT INTO approval_history (application_id, stage, action, actor_user_id, remarks, created_at)
                VALUES (?, 'STUDENT', 'RESUBMITTED', ?, ?, ?)""",
@@ -247,15 +310,16 @@ def resubmit_application(student_user_id: int) -> int:
             "SUBMISSION",
             now,
         )
-        if next_stage == "FACULTY" and student["faculty_user_id"]:
-            create_notification(
-                db,
-                int(student["faculty_user_id"]),
-                "Resubmitted No Due Request",
-                f"{student['student_name']} ({student['usn']}) resubmitted their No Due application.",
-                "FACULTY",
-                now,
-            )
+        if next_stage == "FACULTY":
+            for faculty_user_id in faculty_user_ids:
+                create_notification(
+                    db,
+                    faculty_user_id,
+                    "Resubmitted No Due Request",
+                    f"{student['student_name']} ({student['usn']}) resubmitted their No Due application for faculty review.",
+                    "FACULTY",
+                    now,
+                )
         elif next_stage == "LIBRARY":
             notify_role(
                 db,
@@ -277,12 +341,170 @@ def resubmit_application(student_user_id: int) -> int:
     return int(app_row["id"])
 
 
+def _process_subject_review_decision(
+    application_id: int,
+    subject_review_id: int,
+    actor_user: dict[str, Any],
+    decision: str,
+    remarks: str,
+) -> dict[str, Any]:
+    decision = decision.upper().strip()
+    remarks = remarks.strip()
+    if decision not in ("APPROVED", "REJECTED"):
+        raise WorkflowError("Invalid decision. Must be APPROVED or REJECTED.", 400)
+    if decision == "REJECTED" and not remarks:
+        raise WorkflowError("Remarks are mandatory when rejecting a subject.", 400)
+    if actor_user["role"] != "FACULTY":
+        raise WorkflowError("Only faculty can approve subject reviews.", 403)
+
+    db = get_db()
+    now = utc_now_iso()
+    with transaction(db):
+        app_row = db.execute(
+            """SELECT a.*, sp.usn, sp.user_id AS student_user_id, u.name AS student_name
+               FROM no_due_applications a
+               JOIN student_profiles sp ON sp.id = a.student_id
+               JOIN users u ON u.id = sp.user_id
+               WHERE a.id = ?""",
+            (application_id,),
+        ).fetchone()
+        if app_row is None:
+            raise WorkflowError("No Due application not found.", 404)
+        if app_row["overall_status"] == "APPROVED" or app_row["current_stage"] == "COMPLETED":
+            raise WorkflowError("This application is already completed and certified.", 400)
+        if app_row["overall_status"] == "REJECTED":
+            raise WorkflowError("This application is currently rejected. Student must resubmit before review.", 400)
+        if app_row["current_stage"] != "FACULTY":
+            raise WorkflowError("Application is not currently at the Faculty verification stage.", 400)
+
+        review = db.execute(
+            """SELECT sr.*
+               FROM application_subject_reviews sr
+               JOIN faculty_profiles fp ON fp.id = sr.faculty_profile_id
+               WHERE sr.id = ? AND sr.application_id = ? AND fp.user_id = ?""",
+            (subject_review_id, application_id, actor_user["id"]),
+        ).fetchone()
+        if review is None:
+            raise WorkflowError("Forbidden: this subject is not assigned to your faculty account.", 403)
+        if review["status"] != "PENDING":
+            raise WorkflowError("This subject has already been reviewed.", 400)
+
+        if decision == "APPROVED":
+            blockers = get_student_clearance_blockers(db, int(app_row["student_id"]))
+            if not blockers["faculty_clear"]:
+                raise WorkflowError("Cannot approve: student still has uncleared departmental dues.", 400)
+
+        review_remarks = remarks or "Subject requirements verified."
+        db.execute(
+            """UPDATE application_subject_reviews
+               SET status = ?, remarks = ?, reviewed_by_user_id = ?, reviewed_at = ?
+               WHERE id = ?""",
+            (decision, review_remarks, actor_user["id"], now, subject_review_id),
+        )
+        history_remarks = f"{review['subject_code']} - {review['subject_name']}: {review_remarks}"
+        db.execute(
+            """INSERT INTO approval_history (application_id, stage, action, actor_user_id, remarks, created_at)
+               VALUES (?, 'FACULTY', ?, ?, ?, ?)""",
+            (application_id, decision, actor_user["id"], history_remarks, now),
+        )
+
+        student_user_id = int(app_row["student_user_id"])
+        if decision == "REJECTED":
+            db.execute(
+                """UPDATE no_due_applications
+                   SET overall_status = 'REJECTED', faculty_status = 'REJECTED',
+                       current_stage = 'FACULTY', updated_at = ?
+                   WHERE id = ?""",
+                (now, application_id),
+            )
+            create_notification(
+                db,
+                student_user_id,
+                "Subject Approval Rejected",
+                f"{review['subject_name']} was rejected by {actor_user['name']}. Remarks: {review_remarks}",
+                "FACULTY",
+                now,
+            )
+            create_notification(
+                db,
+                student_user_id,
+                "Hall Ticket Eligibility Updated",
+                "Status updated: NOT ELIGIBLE - SUBJECT APPROVALS PENDING.",
+                "HALL_TICKET",
+                now,
+            )
+            return {
+                "application_id": application_id,
+                "decision": decision,
+                "subject_review_id": subject_review_id,
+                "faculty_status": "REJECTED",
+                "current_stage": "FACULTY",
+                "remaining_subject_reviews": None,
+                "certificate_number": None,
+            }
+
+        remaining = int(
+            db.execute(
+                """SELECT COUNT(*) FROM application_subject_reviews
+                   WHERE application_id = ? AND status != 'APPROVED'""",
+                (application_id,),
+            ).fetchone()[0]
+        )
+        if remaining == 0:
+            db.execute(
+                """UPDATE no_due_applications
+                   SET faculty_status = 'APPROVED', current_stage = 'LIBRARY', updated_at = ?
+                   WHERE id = ?""",
+                (now, application_id),
+            )
+            create_notification(
+                db,
+                student_user_id,
+                "All Subject Approvals Complete",
+                "Every assigned faculty member has approved their subject. Your request is now with the Library.",
+                "FACULTY",
+                now,
+            )
+            notify_role(
+                db,
+                "LIBRARY",
+                "New Library Clearance Request",
+                f"{app_row['student_name']} ({app_row['usn']}) completed all subject approvals and awaits Library clearance.",
+                "LIBRARY",
+                now,
+            )
+            current_stage = "LIBRARY"
+            faculty_status = "APPROVED"
+        else:
+            create_notification(
+                db,
+                student_user_id,
+                "Subject Approval Complete",
+                f"{review['subject_name']} was approved by {actor_user['name']}. {remaining} subject approval(s) remain.",
+                "FACULTY",
+                now,
+            )
+            current_stage = "FACULTY"
+            faculty_status = "PENDING"
+
+    return {
+        "application_id": application_id,
+        "decision": decision,
+        "subject_review_id": subject_review_id,
+        "faculty_status": faculty_status,
+        "current_stage": current_stage,
+        "remaining_subject_reviews": remaining,
+        "certificate_number": None,
+    }
+
+
 def process_department_decision(
     application_id: int,
     actor_user: dict[str, Any],
     decision: str,
     remarks: str = "",
     stage: str | None = None,
+    subject_review_id: int | None = None,
 ) -> dict[str, Any]:
     """Approve or reject a No Due application stage with strict role, sequence, and clearance guards."""
     decision = decision.upper().strip()
@@ -302,10 +524,20 @@ def process_department_decision(
         raise WorkflowError("Invalid clearance stage specified.", 400)
     if actor_role != "FACULTY" and target_stage != actor_role:
         raise WorkflowError("Forbidden: insufficient role permissions for this stage.", 403)
+    if target_stage == "FACULTY":
+        if subject_review_id is None:
+            raise WorkflowError("Choose one of your assigned subject approvals.", 400)
+        return _process_subject_review_decision(
+            application_id,
+            subject_review_id,
+            actor_user,
+            decision,
+            remarks,
+        )
 
     db = get_db()
     app_row = db.execute(
-        """SELECT a.*, sp.usn, sp.user_id AS student_user_id, sp.assigned_faculty_id,
+        """SELECT a.*, sp.usn, sp.user_id AS student_user_id,
                   sp.department_id, u.name AS student_name, d.code AS dept_code
            FROM no_due_applications a
            JOIN student_profiles sp ON sp.id = a.student_id
@@ -324,9 +556,15 @@ def process_department_decision(
 
     # Enforce strict sequential stage & authority rules
     if target_stage == "FACULTY":
-        fac = db.execute("SELECT id FROM faculty_profiles WHERE user_id = ?", (actor_user["id"],)).fetchone()
-        if fac is None or fac["id"] != app_row["assigned_faculty_id"]:
-            raise WorkflowError("Forbidden: this student is not assigned to you.", 403)
+        assignment = db.execute(
+            """SELECT 1
+               FROM student_faculty_assignments sfa
+               JOIN faculty_profiles fp ON fp.id = sfa.faculty_profile_id
+               WHERE fp.user_id = ? AND sfa.student_id = ?""",
+            (actor_user["id"], app_row["student_id"]),
+        ).fetchone()
+        if assignment is None:
+            raise WorkflowError("Forbidden: you are not assigned to review this student.", 403)
         if app_row["current_stage"] != "FACULTY":
             raise WorkflowError("Application is not currently at the Faculty verification stage.", 400)
     elif target_stage == "LIBRARY":

@@ -37,7 +37,7 @@ Each role has its own dedicated login page and login identifier:
 - Login endpoints validate credentials, `is_active == 1`, and verify that `user.role` matches the targeted portal.
 - Route decorators (`@login_required`, `@role_required(...)`) enforce role checks on both HTML dashboard routes and `/api/*` endpoints.
 - Students can only view their own records, upload fee receipts, and submit/resubmit applications—they cannot alter approval statuses or generate certificates.
-- Faculty can only view and review students assigned to them.
+- Every active faculty account is assigned to every student and can view and review their requests.
 - Library and Office staff can act only on their respective clearance stages.
 
 ---
@@ -48,20 +48,21 @@ Each role has its own dedicated login page and login identifier:
 1. **`users`** — `id`, `login_id` (unique), `password_hash`, `role` (`STUDENT | FACULTY | LIBRARY | OFFICE | ADMIN`), `name`, `email`, `phone`, `is_active`, `created_at`, `updated_at`.
 2. **`departments`** — `id`, `code` (unique), `name`, `created_at`.
 3. **`faculty_profiles`** — `id`, `user_id` (unique FK -> `users`), `faculty_id` (unique), `department_id` (FK -> `departments`), `designation`.
-4. **`student_profiles`** — `id`, `user_id` (unique FK -> `users`), `usn` (unique), `department_id` (FK -> `departments`), `semester`, `academic_year`, `assigned_faculty_id` (FK -> `faculty_profiles`).
-5. **`no_due_applications`** — `id`, `student_id` (FK -> `student_profiles`), `academic_year`, `semester`, `overall_status` (`PENDING | APPROVED | REJECTED`), `current_stage` (`FACULTY | LIBRARY | OFFICE | COMPLETED`), `faculty_status`, `library_status`, `office_status`, `submitted_at`, `resubmitted_at`, `completed_at`, `updated_at`.
-6. **`approval_history`** — `id`, `application_id` (FK -> `no_due_applications`), `stage` (`FACULTY | LIBRARY | OFFICE | SYSTEM`), `action` (`SUBMITTED | RESUBMITTED | APPROVED | REJECTED | CERTIFICATE_GENERATED`), `actor_user_id` (FK -> `users`), `remarks`, `created_at`.
-7. **`departmental_dues`** — `id`, `student_id` (FK -> `student_profiles`), `title`, `amount`, `is_cleared`, `remarks`, `updated_by_id` (FK -> `users`), `updated_at`.
-8. **`library_records`** — `id`, `student_id` (FK -> `student_profiles`), `book_title`, `book_code`, `isbn`, `borrowed_at`, `due_date`, `returned_at`, `fine_amount`, `fine_paid`, `status` (`BORROWED | OVERDUE | RETURNED`).
-9. **`fee_records`** — `id`, `student_id` (FK -> `student_profiles`), `fee_type` (`TUITION | EXAM | OTHER`), `title`, `total_amount`, `paid_amount`, `is_mandatory`, `status` (`UNPAID | RECEIPT_UPLOADED | PAID`), `receipt_path`, `remarks`, `verified_by_id`, `verified_at`, `updated_at`.
-10. **`certificates`** — `id`, `certificate_number` (unique), `application_id` (unique FK -> `no_due_applications`), `student_id` (FK -> `student_profiles`), `verification_token` (unique), `issued_at`, `is_valid`.
-11. **`notifications`** — `id`, `user_id` (FK -> `users`), `title`, `message`, `category` (`SUBMISSION | FACULTY | LIBRARY | OFFICE | CERTIFICATE | HALL_TICKET`), `is_read`, `created_at`.
+4. **`student_profiles`** — `id`, `user_id` (unique FK -> `users`), `usn` (unique), `department_id` (FK -> `departments`), `semester`, `academic_year`. Legacy `assigned_faculty_id` is nullable and not used for routing or authorization.
+5. **`student_faculty_assignments`** — `student_id` (FK -> `student_profiles`), `faculty_profile_id` (FK -> `faculty_profiles`), `created_at`; a unique pair links every faculty profile to every student.
+6. **`no_due_applications`** — `id`, `student_id` (FK -> `student_profiles`), `academic_year`, `semester`, `overall_status` (`PENDING | APPROVED | REJECTED`), `current_stage` (`FACULTY | LIBRARY | OFFICE | COMPLETED`), `faculty_status`, `library_status`, `office_status`, `submitted_at`, `resubmitted_at`, `completed_at`, `updated_at`.
+7. **`approval_history`** — `id`, `application_id` (FK -> `no_due_applications`), `stage` (`FACULTY | LIBRARY | OFFICE | SYSTEM`), `action` (`SUBMITTED | RESUBMITTED | APPROVED | REJECTED | CERTIFICATE_GENERATED`), `actor_user_id` (FK -> `users`), `remarks`, `created_at`.
+8. **`departmental_dues`** — `id`, `student_id` (FK -> `student_profiles`), `title`, `amount`, `is_cleared`, `remarks`, `updated_by_id` (FK -> `users`), `updated_at`.
+9. **`library_records`** — `id`, `student_id` (FK -> `student_profiles`), `book_title`, `book_code`, `isbn`, `borrowed_at`, `due_date`, `returned_at`, `fine_amount`, `fine_paid`, `status` (`BORROWED | OVERDUE | RETURNED`).
+10. **`fee_records`** — `id`, `student_id` (FK -> `student_profiles`), `fee_type` (`TUITION | EXAM | OTHER`), `title`, `total_amount`, `paid_amount`, `is_mandatory`, `status` (`UNPAID | RECEIPT_UPLOADED | PAID`), `receipt_path`, `remarks`, `verified_by_id`, `verified_at`, `updated_at`.
+11. **`certificates`** — `id`, `certificate_number` (unique), `application_id` (unique FK -> `no_due_applications`), `student_id` (FK -> `student_profiles`), `verification_token` (unique), `issued_at`, `is_valid`.
+12. **`notifications`** — `id`, `user_id` (FK -> `users`), `title`, `message`, `category` (`SUBMISSION | FACULTY | LIBRARY | OFFICE | CERTIFICATE | HALL_TICKET`), `is_read`, `created_at`.
 
 ---
 
 ## 5. Multi-Department Workflow & Strict Business Logic
 
-1. **Apply (`STUDENT`):** Submits request -> `current_stage = FACULTY`, all 3 department statuses = `PENDING`. Logs `SUBMITTED` and notifies student + assigned faculty.
+1. **Apply (`STUDENT`):** Submits request -> `current_stage = FACULTY`, all 3 department statuses = `PENDING`. Logs `SUBMITTED` and notifies the student + all active faculty assigned to that student.
 2. **Faculty Verification (`FACULTY`):**
    - Checks departmental dues (`departmental_dues`). Cannot approve if uncleared departmental dues exist.
    - Approve -> `faculty_status = APPROVED`, `current_stage = LIBRARY`, notifies student + library staff.
