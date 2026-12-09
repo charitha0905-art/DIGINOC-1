@@ -288,7 +288,7 @@ def test_admin_kpis_account_crud_and_csv_reports(client):
             "phone": "9900990099",
             "password": "Student@123",
             "department_id": "3",
-            "semester": "6",
+            "semester": "5",
         },
         follow_redirects=True,
     )

@@ -175,24 +175,24 @@ def seed_database(force: bool = False) -> bool:
     students = [
         # Alphabetical by student name. CSE students are distributed across CSE faculty;
         # ECE students are distributed across ECE faculty.
-        ("1KG24EC001", "Student@123", "Aditha D Shetty", "aditha.shetty.ec001@kssem.edu.in", "9900110004", "ECE", 6, "2025-2026", "FAC-ECE-01"),
-        ("1KG24CS001", "Student@123", "Anusha H N", "anusha.hn.cs001@kssem.edu.in", "9900110009", "CSE", 6, "2025-2026", "FAC-CSE-01"),
-        ("1KG24CS002", "Student@123", "Bhargav M Thota", "bhargav.thota.cs002@kssem.edu.in", "9900110003", "CSE", 6, "2025-2026", "FAC-CSE-02"),
-        ("1KG24CS003", "Student@123", "CHARITHA A N", "charithaan@kssem.edu.in", "9900110001", "CSE", 6, "2025-2026", "FAC-CSE-03"),
-        ("1KG24EC002", "Student@123", "Charucharita M P", "charucharita.mp.ec002@kssem.edu.in", "9900110005", "ECE", 6, "2025-2026", "FAC-ECE-02"),
-        ("1KG24CS004", "Student@123", "Gowthami S", "gowthami.s.cs004@kssem.edu.in", "9900110006", "CSE", 6, "2025-2026", "FAC-CSE-04"),
-        ("1KG24CS005", "Student@123", "H Mohamed Zaid", "h.mohamed.zaid.cs005@kssem.edu.in", "9900110008", "CSE", 6, "2025-2026", "FAC-CSE-01"),
-        ("1KG24CS006", "Student@123", "Harsha Y M", "harsha.ym.cs006@kssem.edu.in", "9900110007", "CSE", 6, "2025-2026", "FAC-CSE-02"),
-        ("1KG24CS007", "Student@123", "JAHNAVI N V", "jahnavinv@kssem.edu.in", "9900110002", "CSE", 6, "2025-2026", "FAC-CSE-03"),
-        ("1KG24CS008", "Student@123", "Jayashree L", "jayashree.l.cs008@kssem.edu.in", "9900110010", "CSE", 6, "2025-2026", "FAC-CSE-04"),
-        ("1KG24CS009", "Student@123", "Jeevan R", "jeevan.r.cs009@kssem.edu.in", "9900110011", "CSE", 6, "2025-2026", "FAC-CSE-01"),
-        ("1KG24CS010", "Student@123", "Likhith Gowda R", "likhith.gowda.cs010@kssem.edu.in", "9900110012", "CSE", 6, "2025-2026", "FAC-CSE-02"),
-        ("1KG24CS011", "Student@123", "Lochana R Natekar", "lochana.natekar.cs011@kssem.edu.in", "9900110013", "CSE", 6, "2025-2026", "FAC-CSE-03"),
-        ("1KG24CS012", "Student@123", "M Bharath", "m.bharath.cs012@kssem.edu.in", "9900110014", "CSE", 6, "2025-2026", "FAC-CSE-04"),
-        ("1KG24CS013", "Student@123", "M R Dheemanth", "m.r.dheemanth.cs013@kssem.edu.in", "9900110015", "CSE", 6, "2025-2026", "FAC-CSE-01"),
-        ("1KG24CS014", "Student@123", "M Sumukh Bhat", "m.sumukh.bhat.cs014@kssem.edu.in", "9900110016", "CSE", 6, "2025-2026", "FAC-CSE-02"),
-        ("1KG24CS015", "Student@123", "Madesh M", "madesh.m.cs015@kssem.edu.in", "9900110017", "CSE", 6, "2025-2026", "FAC-CSE-03"),
-        ("1KG24CS016", "Student@123", "Meghana S", "meghana.s.cs016@kssem.edu.in", "9900110018", "CSE", 6, "2025-2026", "FAC-CSE-04"),
+        ("1KG24EC001", "Student@123", "Aditha D Shetty", "aditha.shetty.ec001@kssem.edu.in", "9900110004", "ECE", 5, "2025-2026", "FAC-ECE-01"),
+        ("1KG24CS001", "Student@123", "Anusha H N", "anusha.hn.cs001@kssem.edu.in", "9900110009", "CSE", 5, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS002", "Student@123", "Bhargav M Thota", "bhargav.thota.cs002@kssem.edu.in", "9900110003", "CSE", 5, "2025-2026", "FAC-CSE-02"),
+        ("1KG24CS003", "Student@123", "CHARITHA A N", "charithaan@kssem.edu.in", "9900110001", "CSE", 5, "2025-2026", "FAC-CSE-03"),
+        ("1KG24EC002", "Student@123", "Charucharita M P", "charucharita.mp.ec002@kssem.edu.in", "9900110005", "ECE", 5, "2025-2026", "FAC-ECE-02"),
+        ("1KG24CS004", "Student@123", "Gowthami S", "gowthami.s.cs004@kssem.edu.in", "9900110006", "CSE", 5, "2025-2026", "FAC-CSE-04"),
+        ("1KG24CS005", "Student@123", "H Mohamed Zaid", "h.mohamed.zaid.cs005@kssem.edu.in", "9900110008", "CSE", 5, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS006", "Student@123", "Harsha Y M", "harsha.ym.cs006@kssem.edu.in", "9900110007", "CSE", 5, "2025-2026", "FAC-CSE-02"),
+        ("1KG24CS007", "Student@123", "JAHNAVI N V", "jahnavinv@kssem.edu.in", "9900110002", "CSE", 5, "2025-2026", "FAC-CSE-03"),
+        ("1KG24CS008", "Student@123", "Jayashree L", "jayashree.l.cs008@kssem.edu.in", "9900110010", "CSE", 5, "2025-2026", "FAC-CSE-04"),
+        ("1KG24CS009", "Student@123", "Jeevan R", "jeevan.r.cs009@kssem.edu.in", "9900110011", "CSE", 5, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS010", "Student@123", "Likhith Gowda R", "likhith.gowda.cs010@kssem.edu.in", "9900110012", "CSE", 5, "2025-2026", "FAC-CSE-02"),
+        ("1KG24CS011", "Student@123", "Lochana R Natekar", "lochana.natekar.cs011@kssem.edu.in", "9900110013", "CSE", 5, "2025-2026", "FAC-CSE-03"),
+        ("1KG24CS012", "Student@123", "M Bharath", "m.bharath.cs012@kssem.edu.in", "9900110014", "CSE", 5, "2025-2026", "FAC-CSE-04"),
+        ("1KG24CS013", "Student@123", "M R Dheemanth", "m.r.dheemanth.cs013@kssem.edu.in", "9900110015", "CSE", 5, "2025-2026", "FAC-CSE-01"),
+        ("1KG24CS014", "Student@123", "M Sumukh Bhat", "m.sumukh.bhat.cs014@kssem.edu.in", "9900110016", "CSE", 5, "2025-2026", "FAC-CSE-02"),
+        ("1KG24CS015", "Student@123", "Madesh M", "madesh.m.cs015@kssem.edu.in", "9900110017", "CSE", 5, "2025-2026", "FAC-CSE-03"),
+        ("1KG24CS016", "Student@123", "Meghana S", "meghana.s.cs016@kssem.edu.in", "9900110018", "CSE", 5, "2025-2026", "FAC-CSE-04"),
     ]
 
     stu_profile_ids: dict[str, int] = {}
@@ -259,24 +259,24 @@ def seed_database(force: bool = False) -> bool:
     # 7. Fee Records (Tuition, Exam, Other)
     fee_seeds = [
         # Charitha: all paid
-        ("1KG24CS003", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified online NEFT", off_uid, now),
-        ("1KG24CS003", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Receipt verified", off_uid, now),
+        ("1KG24CS003", "TUITION", "Semester 5 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified online NEFT", off_uid, now),
+        ("1KG24CS003", "EXAM", "Semester 5 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Receipt verified", off_uid, now),
         ("1KG24CS003", "OTHER", "Student Activity & Lab Fee", 1500.0, 1500.0, 1, "PAID", None, "Paid at counter", off_uid, now),
         # Jahnavi: all paid
-        ("1KG24CS007", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
-        ("1KG24CS007", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24CS007", "TUITION", "Semester 5 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24CS007", "EXAM", "Semester 5 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Verified", off_uid, now),
         ("1KG24CS007", "OTHER", "Placement Training Fee", 1500.0, 1500.0, 1, "PAID", None, "Verified", off_uid, now),
         # Bhargav: Tuition paid, Exam unpaid, Other unpaid
-        ("1KG24CS002", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
-        ("1KG24CS002", "EXAM", "Semester 6 Examination Fee", 2500.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
+        ("1KG24CS002", "TUITION", "Semester 5 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24CS002", "EXAM", "Semester 5 Examination Fee", 2500.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
         ("1KG24CS002", "OTHER", "University Sports & Library Fund", 1000.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
         # Aditha: all paid (ready to apply cleanly!)
-        ("1KG24EC001", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
-        ("1KG24EC001", "EXAM", "Semester 6 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24EC001", "TUITION", "Semester 5 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24EC001", "EXAM", "Semester 5 Examination Fee", 2500.0, 2500.0, 1, "PAID", None, "Verified", off_uid, now),
         ("1KG24EC001", "OTHER", "Department Workshop Fee", 1200.0, 1200.0, 1, "PAID", None, "Verified", off_uid, now),
         # Charucharita: Tuition paid, Exam unpaid
-        ("1KG24EC002", "TUITION", "Semester 6 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
-        ("1KG24EC002", "EXAM", "Semester 6 Examination Fee", 2500.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
+        ("1KG24EC002", "TUITION", "Semester 5 Tuition Fee", 45000.0, 45000.0, 1, "PAID", None, "Verified", off_uid, now),
+        ("1KG24EC002", "EXAM", "Semester 5 Examination Fee", 2500.0, 0.0, 1, "UNPAID", None, "Pending payment", None, None),
     ]
     for usn, ftype, title, total, paid, mandatory, status, rpath, rem, vby, vat in fee_seeds:
         db.execute(
@@ -292,7 +292,7 @@ def seed_database(force: bool = False) -> bool:
         db.execute(
             """INSERT INTO no_due_applications
                (student_id, academic_year, semester, overall_status, current_stage, faculty_status, library_status, office_status, submitted_at, completed_at, updated_at)
-               VALUES (?, '2025-2026', 6, 'APPROVED', 'COMPLETED', 'APPROVED', 'APPROVED', 'APPROVED', ?, ?, ?)""",
+               VALUES (?, '2025-2026', 5, 'APPROVED', 'COMPLETED', 'APPROVED', 'APPROVED', 'APPROVED', ?, ?, ?)""",
             (stu_profile_ids["1KG24CS003"], now, now, now),
         ).lastrowid
     )
@@ -331,7 +331,7 @@ def seed_database(force: bool = False) -> bool:
         db.execute(
             """INSERT INTO no_due_applications
                (student_id, academic_year, semester, overall_status, current_stage, faculty_status, library_status, office_status, submitted_at, updated_at)
-               VALUES (?, '2025-2026', 6, 'PENDING', 'LIBRARY', 'APPROVED', 'PENDING', 'PENDING', ?, ?)""",
+               VALUES (?, '2025-2026', 5, 'PENDING', 'LIBRARY', 'APPROVED', 'PENDING', 'PENDING', ?, ?)""",
             (stu_profile_ids["1KG24CS007"], now, now),
         ).lastrowid
     )
@@ -357,7 +357,7 @@ def seed_database(force: bool = False) -> bool:
         db.execute(
             """INSERT INTO no_due_applications
                (student_id, academic_year, semester, overall_status, current_stage, faculty_status, library_status, office_status, submitted_at, updated_at)
-               VALUES (?, '2025-2026', 6, 'PENDING', 'OFFICE', 'APPROVED', 'APPROVED', 'PENDING', ?, ?)""",
+               VALUES (?, '2025-2026', 5, 'PENDING', 'OFFICE', 'APPROVED', 'APPROVED', 'PENDING', ?, ?)""",
             (stu_profile_ids["1KG24CS002"], now, now),
         ).lastrowid
     )
@@ -384,7 +384,7 @@ def seed_database(force: bool = False) -> bool:
         db.execute(
             """INSERT INTO no_due_applications
                (student_id, academic_year, semester, overall_status, current_stage, faculty_status, library_status, office_status, submitted_at, updated_at)
-               VALUES (?, '2025-2026', 6, 'REJECTED', 'FACULTY', 'REJECTED', 'PENDING', 'PENDING', ?, ?)""",
+               VALUES (?, '2025-2026', 5, 'REJECTED', 'FACULTY', 'REJECTED', 'PENDING', 'PENDING', ?, ?)""",
             (stu_profile_ids["1KG24EC002"], now, now),
         ).lastrowid
     )
