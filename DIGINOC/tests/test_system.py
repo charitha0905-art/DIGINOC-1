@@ -48,8 +48,14 @@ def test_student_and_faculty_portals_with_rbac_isolation(client):
     assert b"Student Portal" in landing.data
     assert b"Faculty Portal" in landing.data
 
-    assert client.get("/login/student").status_code == 200
-    assert client.get("/login/faculty").status_code == 200
+    student_login = client.get("/login/student")
+    faculty_login = client.get("/login/faculty")
+    assert student_login.status_code == 200
+    assert faculty_login.status_code == 200
+    assert b"Demo Credentials" not in student_login.data
+    assert b"Demo Credentials" not in faculty_login.data
+    assert b"Student@123" not in student_login.data
+    assert b"Faculty@123" not in faculty_login.data
     assert client.get("/login/library").status_code == 302
     assert "/login/faculty" in client.get("/login/library").headers["Location"]
     assert client.get("/login/office").status_code == 302

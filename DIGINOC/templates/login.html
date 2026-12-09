@@ -30,26 +30,6 @@
       </button>
     </form>
 
-    <div style="margin-top:18px;padding:12px;border-radius:8px;background:var(--blue-50);border:1px solid var(--blue-100);font-size:0.82rem;color:var(--slate-700);">
-      <strong style="color:var(--navy-900);">Demo Credentials ({{ expected_role }}):</strong><br>
-      {% if expected_role == 'STUDENT' %}
-        <code>1KG24CS001</code> / <code>Student@123</code> (Approved &amp; Certified)<br>
-        <code>1KG24CS002</code> / <code>Student@123</code> (Library Pending)<br>
-        <code>1KG24CS003</code> / <code>Student@123</code> (Office Fee Pending)<br>
-        <code>1KG24EC001</code> / <code>Student@123</code> (Ready to Apply)<br>
-        <code>1KG24EC002</code> / <code>Student@123</code> (Rejected - Resubmit)
-      {% elif expected_role == 'FACULTY' %}
-        <code>FAC-CSE-01</code> / <code>Faculty@123</code> (Prof. Vidyasre N — CSE)<br>
-        <code>FAC-CSE-02</code> / <code>Faculty@123</code> (Prof. Mamatha R — CSE)<br>
-        <code>FAC-CSE-03</code> / <code>Faculty@123</code> (Prof. Dakshayani G R — CSE)<br>
-        <code>FAC-CSE-04</code> / <code>Faculty@123</code> (Prof. Bindu K P — CSE)<br>
-        <code>FAC-ECE-01</code> / <code>Faculty@123</code> (Prof. Shreyas M — ECE)<br>
-        <code>FAC-ECE-02</code> / <code>Faculty@123</code> (Prof. Vikas Shanabhog — ECE)
-      {% elif expected_role == 'ADMIN' %}
-        <code>ADMIN-01</code> / <code>Admin@123</code>
-      {% endif %}
-    </div>
-
     <div style="margin-top:16px;text-align:center;font-size:0.88rem;">
       <a href="{{ url_for('main.index') }}">&larr; Switch Login Portal</a>
     </div>
