@@ -17,8 +17,37 @@ def _days_ahead(days: int) -> str:
     return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%d")
 
 
+def _student_verification_token(student_name: str, usn: str, year: str, sequence: int) -> str:
+    name_part = "".join(char if char.isalnum() else "-" for char in student_name.upper()).strip("-")
+    name_part = "-".join(part for part in name_part.split("-") if part)
+    usn_part = "".join(char if char.isalnum() else "-" for char in usn.upper()).strip("-")
+    return f"KSSEM-VER-{year}-{name_part}-{usn_part}-{sequence:04d}"
+
+
 def _rebalance_student_faculty_assignments(db) -> None:
     """Distribute students evenly across faculty within each department."""
+    certificates = db.execute(
+        """SELECT c.id, c.certificate_number, u.name AS student_name, sp.usn
+           FROM certificates c
+           JOIN no_due_applications a ON a.id = c.application_id
+           JOIN student_profiles sp ON sp.id = c.student_id
+           JOIN users u ON u.id = sp.user_id"""
+    ).fetchall()
+    for certificate in certificates:
+        year = certificate["certificate_number"][4:8] if len(certificate["certificate_number"]) >= 8 else "2026"
+        db.execute(
+            "UPDATE certificates SET verification_token = ? WHERE id = ?",
+            (
+                _student_verification_token(
+                    certificate["student_name"],
+                    certificate["usn"],
+                    year,
+                    certificate["id"],
+                ),
+                certificate["id"],
+            ),
+        )
+
     departments = db.execute(
         "SELECT id, code FROM departments WHERE code IN ('CSE', 'ECE') ORDER BY code"
     ).fetchall()
@@ -280,8 +309,13 @@ def seed_database(force: bool = False) -> bool:
         )
     db.execute(
         """INSERT INTO certificates (certificate_number, application_id, student_id, verification_token, issued_at, is_valid)
-           VALUES ('NDC-2026-CSE-00001', ?, ?, 'KSSEM-VER-2026-CHARITHA-0001', ?, 1)""",
-        (app1, stu_profile_ids["1KG24CS003"], now),
+           VALUES ('NDC-2026-CSE-00001', ?, ?, ?, ?, 1)""",
+        (
+            app1,
+            stu_profile_ids["1KG24CS003"],
+            _student_verification_token("CHARITHA A N", "1KG24CS003", "2026", 1),
+            now,
+        ),
     )
     for title, msg, cat in [
         ("Final No Due Certificate Generated", "Your Digital No Due Certificate (NDC-2026-CSE-00001) is ready for download.", "CERTIFICATE"),

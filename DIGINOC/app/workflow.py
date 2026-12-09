@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import secrets
 import sqlite3
 from datetime import datetime, timezone
 from typing import Any
@@ -10,6 +9,13 @@ from typing import Any
 from app.db import get_db, transaction, utc_now_iso
 
 DAILY_LIBRARY_FINE = 5.0
+
+
+def _student_verification_token(student_name: str, usn: str, year: str, sequence: int) -> str:
+    name_part = "".join(char if char.isalnum() else "-" for char in student_name.upper()).strip("-")
+    name_part = "-".join(part for part in name_part.split("-") if part)
+    usn_part = "".join(char if char.isalnum() else "-" for char in usn.upper()).strip("-")
+    return f"KSSEM-VER-{year}-{name_part}-{usn_part}-{sequence:04d}"
 
 
 class WorkflowError(Exception):
@@ -483,7 +489,12 @@ def process_department_decision(
             year_part = datetime.now(timezone.utc).strftime("%Y")
             seq = int(app_row["id"])
             certificate_number = f"NDC-{year_part}-{app_row['dept_code']}-{seq:05d}"
-            token = secrets.token_urlsafe(24)
+            token = _student_verification_token(
+                app_row["student_name"],
+                app_row["usn"],
+                year_part,
+                app_row["id"],
+            )
 
             db.execute(
                 """UPDATE no_due_applications

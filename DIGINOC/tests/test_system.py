@@ -260,7 +260,10 @@ def test_pdf_download_security_and_qr_verification(client):
     assert pdf_res.mimetype == "application/pdf"
     assert pdf_res.data.startswith(b"%PDF")
 
-    ok_verify = client.get("/verify/NDC-2026-CSE-00001?token=KSSEM-VER-2026-CHARITHA-0001")
+    ok_verify = client.get(
+        "/verify/NDC-2026-CSE-00001"
+        "?token=KSSEM-VER-2026-CHARITHA-A-N-1KG24CS003-0001"
+    )
     assert ok_verify.status_code == 200
     assert b"VERIFIED AUTHENTIC CERTIFICATE" in ok_verify.data
 
