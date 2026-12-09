@@ -54,7 +54,7 @@ def dashboard():
         query += " AND a.faculty_status = ?"
         params.append(status_filter)
 
-    query += " ORDER BY CASE WHEN a.current_stage = 'FACULTY' AND a.overall_status = 'PENDING' THEN 0 ELSE 1 END, sp.usn ASC"
+    query += " ORDER BY CASE WHEN a.current_stage = 'FACULTY' AND a.overall_status = 'PENDING' THEN 0 ELSE 1 END, u.name COLLATE NOCASE ASC"
     students = [dict(r) for r in db.execute(query, params).fetchall()]
 
     # Attach departmental dues per assigned student

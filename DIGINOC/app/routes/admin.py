@@ -84,7 +84,7 @@ def dashboard():
         sql += " AND d.code = ?"
         params.append(dept_filter)
 
-    sql += " ORDER BY sp.usn ASC"
+    sql += " ORDER BY u.name COLLATE NOCASE ASC"
     rows = []
     for r in db.execute(sql, params).fetchall():
         item = dict(r)
@@ -131,7 +131,7 @@ def users():
         sql += " AND (LOWER(u.login_id) LIKE LOWER(?) OR LOWER(u.name) LIKE LOWER(?) OR LOWER(u.email) LIKE LOWER(?))"
         like = f"%{search}%"
         params.extend([like, like, like])
-    sql += " ORDER BY u.role ASC, u.login_id ASC"
+    sql += " ORDER BY u.role ASC, u.name COLLATE NOCASE ASC"
 
     user_rows = [dict(r) for r in db.execute(sql, params).fetchall()]
     departments = [dict(d) for d in db.execute("SELECT * FROM departments ORDER BY code").fetchall()]

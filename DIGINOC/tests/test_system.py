@@ -7,6 +7,7 @@ import io
 import pytest
 
 from app import create_app
+from app.db import get_db
 
 
 @pytest.fixture()
@@ -27,6 +28,30 @@ def app(tmp_path):
 @pytest.fixture()
 def client(app):
     return app.test_client()
+
+
+def test_student_assignments_are_equal_across_department_faculty(app):
+    with app.app_context():
+        db = get_db()
+        rows = db.execute(
+            """SELECT d.code AS department,
+                      fp.faculty_id,
+                      COUNT(*) AS student_count
+               FROM student_profiles sp
+               JOIN departments d ON d.id = sp.department_id
+               JOIN faculty_profiles fp ON fp.id = sp.assigned_faculty_id
+               JOIN users u ON u.id = sp.user_id
+               WHERE u.is_active = 1
+               GROUP BY d.code, fp.faculty_id
+               ORDER BY d.code, fp.faculty_id"""
+        ).fetchall()
+
+        cse_counts = [row["student_count"] for row in rows if row["department"] == "CSE"]
+        ece_counts = [row["student_count"] for row in rows if row["department"] == "ECE"]
+        assert cse_counts
+        assert ece_counts
+        assert max(cse_counts) - min(cse_counts) <= 1
+        assert max(ece_counts) - min(ece_counts) <= 1
 
 
 def login(client, portal: str, login_id: str, password: str):
@@ -151,13 +176,13 @@ def test_full_sequential_workflow_via_faculty_portal_and_certificate_generation(
 
 
 def test_library_clearance_guard_inside_faculty_portal(client):
-    # Jahnavi (1KG24CS002) is at LIBRARY stage with an overdue book & Rs. 75 unpaid fine
-    login(client, "faculty", "FAC-CSE-01", "Faculty@123")
+    # Jahnavi (1KG24CS007) is at LIBRARY stage with an overdue book & Rs. 75 unpaid fine
+    login(client, "faculty", "FAC-CSE-03", "Faculty@123")
     res = client.post("/api/applications/2/decision", json={"decision": "APPROVED", "stage": "LIBRARY"})
     assert res.status_code == 400
     assert b"unreturned books or unpaid library fines" in res.data
 
-    page = client.get("/dashboard/library/?usn=1KG24CS002")
+    page = client.get("/dashboard/library/?usn=1KG24CS007")
     assert b"Designing Data-Intensive Applications" in page.data
 
     client.post("/dashboard/library/books/2/return", follow_redirects=True)
@@ -170,15 +195,15 @@ def test_library_clearance_guard_inside_faculty_portal(client):
 
 
 def test_office_clearance_guard_and_receipt_upload_flow(client):
-    # Bhargav (1KG24CS003) is at OFFICE stage with unpaid Exam & Other fees
-    login(client, "faculty", "FAC-CSE-01", "Faculty@123")
+    # Bhargav (1KG24CS002) is at OFFICE stage with unpaid Exam & Other fees
+    login(client, "faculty", "FAC-CSE-02", "Faculty@123")
     blocked = client.post("/api/applications/3/decision", json={"decision": "APPROVED", "stage": "OFFICE"})
     assert blocked.status_code == 400
     assert b"unpaid mandatory college/exam fees" in blocked.data
     logout(client)
 
     # Bhargav uploads receipt for fee id 8 & 9
-    login(client, "student", "1KG24CS003", "Student@123")
+    login(client, "student", "1KG24CS002", "Student@123")
     for fid in (8, 9):
         up = client.post(
             "/dashboard/student/fees/upload",
@@ -191,7 +216,7 @@ def test_office_clearance_guard_and_receipt_upload_flow(client):
     logout(client)
 
     # Faculty verifies receipts in Office tab & approves Office stage -> generates certificate
-    login(client, "faculty", "FAC-CSE-01", "Faculty@123")
+    login(client, "faculty", "FAC-CSE-02", "Faculty@123")
     assert client.get("/api/receipts/8").status_code == 200
     for fid in (8, 9):
         client.post(f"/dashboard/office/fees/{fid}/verify", data={"action": "PAID"})
@@ -209,7 +234,7 @@ def test_rejection_mandatory_remarks_and_resubmission(client):
     assert res.status_code == 200
     logout(client)
 
-    login(client, "faculty", "FAC-ECE-01", "Faculty@123")
+    login(client, "faculty", "FAC-ECE-02", "Faculty@123")
     no_rem = client.post("/api/applications/4/decision", json={"decision": "REJECTED", "remarks": "", "stage": "FACULTY"})
     assert no_rem.status_code == 400
     assert b"Remarks are mandatory" in no_rem.data
@@ -224,12 +249,12 @@ def test_rejection_mandatory_remarks_and_resubmission(client):
 
 def test_pdf_download_security_and_qr_verification(client):
     # Another student (Jahnavi) cannot download Charitha's certificate PDF
-    login(client, "student", "1KG24CS002", "Student@123")
+    login(client, "student", "1KG24CS007", "Student@123")
     assert client.get("/api/certificates/1/pdf").status_code == 403
     logout(client)
 
-    # Charitha (1KG24CS001) can download her own certificate PDF
-    login(client, "student", "1KG24CS001", "Student@123")
+    # Charitha (1KG24CS003) can download her own certificate PDF
+    login(client, "student", "1KG24CS003", "Student@123")
     pdf_res = client.get("/api/certificates/1/pdf")
     assert pdf_res.status_code == 200
     assert pdf_res.mimetype == "application/pdf"
