@@ -1,4 +1,4 @@
-"""Faculty portal routes: assigned students, departmental dues, approve/reject, history."""
+"""Faculty portal routes: assigned students, work completion, approve/reject, history."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from flask import Blueprint, flash, g, redirect, render_template, request, url_f
 from app.auth import role_required
 from app.db import get_db, utc_now_iso
 from app.subjects import subjects_for_faculty
-from app.workflow import WorkflowError, create_notification, process_department_decision
+from app.workflow import WorkflowError, process_department_decision
 
 faculty_bp = Blueprint("faculty", __name__, url_prefix="/dashboard/faculty")
 
@@ -36,8 +36,7 @@ def dashboard():
         SELECT sp.id AS student_id, sp.usn, sp.semester, sp.academic_year,
                u.name AS student_name, u.email, d.code AS dept_code,
                a.id AS application_id, a.overall_status, a.current_stage,
-               a.faculty_status, a.library_status, a.office_status, a.submitted_at,
-               (SELECT COUNT(*) FROM departmental_dues dd WHERE dd.student_id = sp.id AND dd.is_cleared = 0) AS pending_dept_dues
+               a.faculty_status, a.library_status, a.office_status, a.submitted_at
         FROM student_profiles sp
         JOIN users u ON u.id = sp.user_id
         JOIN departments d ON d.id = sp.department_id
@@ -74,18 +73,20 @@ def dashboard():
     for row in review_rows:
         subject_reviews_by_student.setdefault(int(row["student_id"]), []).append(dict(row))
 
-    # Attach dues for every student assigned to this faculty member.
-    dues_rows = db.execute(
-        """SELECT dd.* FROM departmental_dues dd
-           JOIN student_profiles sp ON sp.id = dd.student_id
+    completion_rows = db.execute(
+        """SELECT fwc.student_id, fwc.assignment_completed, fwc.attendance_completed,
+                  fwc.faculty_feedback_completed, fwc.ia_marks_completed
+           FROM faculty_work_completions fwc
            JOIN student_faculty_assignments sfa
-             ON sfa.student_id = sp.id AND sfa.faculty_profile_id = ?
-           ORDER BY dd.id DESC""",
+             ON sfa.student_id = fwc.student_id
+            AND sfa.faculty_profile_id = fwc.faculty_profile_id
+           WHERE fwc.faculty_profile_id = ?""",
         (fac["id"],),
     ).fetchall()
-    dues_by_student: dict[int, list[dict]] = {}
-    for r in dues_rows:
-        dues_by_student.setdefault(int(r["student_id"]), []).append(dict(r))
+    work_completions_by_student = {
+        int(row["student_id"]): dict(row)
+        for row in completion_rows
+    }
 
     notifications = [
         dict(n)
@@ -102,80 +103,58 @@ def dashboard():
         faculty_subjects=subjects_for_faculty(g.user["name"]),
         students=students,
         subject_reviews_by_student=subject_reviews_by_student,
-        dues_by_student=dues_by_student,
+        work_completions_by_student=work_completions_by_student,
         notifications=notifications,
         search=search,
         status_filter=status_filter,
     )
 
 
-@faculty_bp.route("/dues/add", methods=["POST"])
+@faculty_bp.route("/students/<int:student_id>/work-completion", methods=["POST"])
 @role_required("FACULTY")
-def add_departmental_due():
+def update_work_completion(student_id: int):
     db = get_db()
     fac = _get_faculty_profile(g.user["id"])
-    student_id = request.form.get("student_id", type=int)
-    title = request.form.get("title", "").strip()
-    amount = request.form.get("amount", type=float) or 0.0
-    remarks = request.form.get("remarks", "").strip()
-
-    if not student_id or not title:
-        flash("Student and due title are required.", "error")
-        return redirect(url_for("faculty.dashboard"))
-
-    stu = db.execute(
-        """SELECT sp.id, sp.user_id
-           FROM student_profiles sp
-           JOIN student_faculty_assignments sfa ON sfa.student_id = sp.id
-           WHERE sp.id = ? AND sfa.faculty_profile_id = ?""",
+    assignment = db.execute(
+        """SELECT 1 FROM student_faculty_assignments
+           WHERE student_id = ? AND faculty_profile_id = ?""",
         (student_id, fac["id"]),
     ).fetchone()
-    if stu is None:
+    if assignment is None:
         flash("Student is not assigned to your faculty account.", "error")
         return redirect(url_for("faculty.dashboard"))
 
-    now = utc_now_iso()
-    db.execute(
-        "INSERT INTO departmental_dues (student_id, title, amount, is_cleared, remarks, updated_by_id, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)",
-        (student_id, title, max(0.0, amount), remarks, g.user["id"], now),
+    fields = (
+        "assignment_completed",
+        "attendance_completed",
+        "faculty_feedback_completed",
+        "ia_marks_completed",
     )
-    create_notification(
-        db,
-        int(stu["user_id"]),
-        "Departmental Due Recorded",
-        f"Faculty recorded a departmental due: {title}.",
-        "FACULTY",
-        now,
-    )
-    db.commit()
-    flash("Departmental due added.", "info")
-    return redirect(url_for("faculty.dashboard"))
-
-
-@faculty_bp.route("/dues/<int:due_id>/clear", methods=["POST"])
-@role_required("FACULTY")
-def clear_departmental_due(due_id: int):
-    db = get_db()
-    fac = _get_faculty_profile(g.user["id"])
-    due = db.execute(
-        """SELECT dd.id, sp.user_id, dd.title
-           FROM departmental_dues dd
-           JOIN student_profiles sp ON sp.id = dd.student_id
-           JOIN student_faculty_assignments sfa ON sfa.student_id = sp.id
-           WHERE dd.id = ? AND sfa.faculty_profile_id = ?""",
-        (due_id, fac["id"]),
-    ).fetchone()
-    if due is None:
-        flash("Departmental due record not found.", "error")
-        return redirect(url_for("faculty.dashboard"))
+    submitted_values = []
+    for field in fields:
+        values = request.form.getlist(field)
+        if len(values) > 1 or any(value != "1" for value in values):
+            flash("Invalid work completion checklist.", "error")
+            return redirect(url_for("faculty.dashboard"))
+        submitted_values.append(int(bool(values)))
 
     now = utc_now_iso()
     db.execute(
-        "UPDATE departmental_dues SET is_cleared = 1, remarks = 'Cleared by faculty', updated_by_id = ?, updated_at = ? WHERE id = ?",
-        (g.user["id"], now, due_id),
+        """INSERT INTO faculty_work_completions
+           (student_id, faculty_profile_id, assignment_completed, attendance_completed,
+            faculty_feedback_completed, ia_marks_completed, updated_by_user_id, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(student_id, faculty_profile_id) DO UPDATE SET
+               assignment_completed = excluded.assignment_completed,
+               attendance_completed = excluded.attendance_completed,
+               faculty_feedback_completed = excluded.faculty_feedback_completed,
+               ia_marks_completed = excluded.ia_marks_completed,
+               updated_by_user_id = excluded.updated_by_user_id,
+               updated_at = excluded.updated_at""",
+        (student_id, fac["id"], *submitted_values, g.user["id"], now),
     )
     db.commit()
-    flash(f"Marked '{due['title']}' as cleared.", "success")
+    flash("Work completion checklist saved.", "success")
     return redirect(url_for("faculty.dashboard"))
 
 

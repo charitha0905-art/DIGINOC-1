@@ -390,9 +390,26 @@ def _process_subject_review_decision(
             raise WorkflowError("This subject has already been reviewed.", 400)
 
         if decision == "APPROVED":
-            blockers = get_student_clearance_blockers(db, int(app_row["student_id"]))
-            if not blockers["faculty_clear"]:
-                raise WorkflowError("Cannot approve: student still has uncleared departmental dues.", 400)
+            work_completion = db.execute(
+                """SELECT assignment_completed, attendance_completed,
+                          faculty_feedback_completed, ia_marks_completed
+                   FROM faculty_work_completions
+                   WHERE student_id = ? AND faculty_profile_id = ?""",
+                (app_row["student_id"], review["faculty_profile_id"]),
+            ).fetchone()
+            if work_completion is None or not all(
+                work_completion[field]
+                for field in (
+                    "assignment_completed",
+                    "attendance_completed",
+                    "faculty_feedback_completed",
+                    "ia_marks_completed",
+                )
+            ):
+                raise WorkflowError(
+                    "Complete Assignment, Attendance, Faculty Feedback, and IA Marks before approving.",
+                    400,
+                )
 
         review_remarks = remarks or "Subject requirements verified."
         db.execute(
@@ -578,8 +595,6 @@ def process_department_decision(
 
     # Strict clearance guards on APPROVED
     if decision == "APPROVED":
-        if target_stage == "FACULTY" and not blockers["faculty_clear"]:
-            raise WorkflowError("Cannot approve: student still has uncleared departmental dues.", 400)
         if target_stage == "LIBRARY" and not blockers["library_clear"]:
             raise WorkflowError(
                 "Cannot approve Library clearance: student has unreturned books or unpaid library fines.",

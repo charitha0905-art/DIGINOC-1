@@ -174,6 +174,18 @@ CREATE TABLE IF NOT EXISTS departmental_dues (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS faculty_work_completions (
+    student_id INTEGER NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
+    faculty_profile_id INTEGER NOT NULL REFERENCES faculty_profiles(id) ON DELETE CASCADE,
+    assignment_completed INTEGER NOT NULL DEFAULT 0 CHECK (assignment_completed IN (0, 1)),
+    attendance_completed INTEGER NOT NULL DEFAULT 0 CHECK (attendance_completed IN (0, 1)),
+    faculty_feedback_completed INTEGER NOT NULL DEFAULT 0 CHECK (faculty_feedback_completed IN (0, 1)),
+    ia_marks_completed INTEGER NOT NULL DEFAULT 0 CHECK (ia_marks_completed IN (0, 1)),
+    updated_by_user_id INTEGER NOT NULL REFERENCES users(id),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (student_id, faculty_profile_id)
+);
+
 CREATE TABLE IF NOT EXISTS library_records (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     student_id INTEGER NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
