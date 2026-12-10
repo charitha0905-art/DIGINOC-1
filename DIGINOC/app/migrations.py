@@ -67,6 +67,13 @@ def migrate_application_subject_reviews() -> None:
         """SELECT id, faculty_status, submitted_at, updated_at
            FROM no_due_applications"""
     ).fetchall()
+
+    with transaction(db):
+        db.execute(
+            "UPDATE application_subject_reviews SET remarks = '' "
+            "WHERE remarks = 'Grandfathered from existing faculty approval.'",
+        )
+
     if not applications:
         return
 
@@ -91,7 +98,7 @@ def migrate_application_subject_reviews() -> None:
                             subject_name,
                             faculty_profile_ids[0],
                             "APPROVED" if already_approved else "PENDING",
-                            "Grandfathered from existing faculty approval." if already_approved else "",
+                            "",
                             application["submitted_at"],
                             application["updated_at"] if already_approved else None,
                         ),
