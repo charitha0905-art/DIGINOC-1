@@ -71,7 +71,10 @@ def dashboard():
     ).fetchall()
     subject_reviews_by_student: dict[int, list[dict]] = {}
     for row in review_rows:
-        subject_reviews_by_student.setdefault(int(row["student_id"]), []).append(dict(row))
+        review = dict(row)
+        if review["remarks"] == "Grandfathered from existing faculty approval.":
+            review["remarks"] = ""
+        subject_reviews_by_student.setdefault(int(row["student_id"]), []).append(review)
 
     completion_rows = db.execute(
         """SELECT fwc.student_id, fwc.assignment_completed, fwc.attendance_completed,
