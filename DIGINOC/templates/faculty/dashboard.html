@@ -64,7 +64,7 @@
           <th>USN</th>
           <th>Student Name</th>
           <th>Sem</th>
-          <th>Departmental Dues</th>
+          <th>Completed Work</th>
           <th>Subject Approvals</th>
           <th>Overall Progress</th>
           <th>Actions</th>
@@ -80,28 +80,16 @@
           </td>
           <td>{{ s.semester }}</td>
           <td>
-            {% set sdues = dues_by_student.get(s.student_id, []) %}
-            {% for d in sdues %}
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:0.82rem;">
-                <span>{{ d.title }} (Rs. {{ "%.0f"|format(d.amount) }})</span>
-                {% if d.is_cleared %}
-                  <span class="badge badge-approved">Cleared</span>
-                {% else %}
-                  <form method="POST" action="{{ url_for('faculty.clear_departmental_due', due_id=d.id) }}" style="display:inline;">
-                    <button type="submit" class="btn btn-sm btn-outline">Mark Cleared</button>
-                  </form>
-                {% endif %}
+            {% set work = work_completions_by_student.get(s.student_id, {}) %}
+            <form method="POST" action="{{ url_for('faculty.update_work_completion', student_id=s.student_id) }}">
+              <div style="display:grid;gap:4px;font-size:0.82rem;">
+                <label><input type="checkbox" name="assignment_completed" value="1" {% if work.get('assignment_completed', 0) %}checked{% endif %}> Assignment</label>
+                <label><input type="checkbox" name="attendance_completed" value="1" {% if work.get('attendance_completed', 0) %}checked{% endif %}> Attendance</label>
+                <label><input type="checkbox" name="faculty_feedback_completed" value="1" {% if work.get('faculty_feedback_completed', 0) %}checked{% endif %}> Faculty Feedback</label>
+                <label><input type="checkbox" name="ia_marks_completed" value="1" {% if work.get('ia_marks_completed', 0) %}checked{% endif %}> IA Marks</label>
               </div>
-            {% endfor %}
-            <details style="margin-top:4px;">
-              <summary style="cursor:pointer;font-size:0.78rem;color:var(--blue-700);font-weight:600;">+ Add Dept. Due</summary>
-              <form method="POST" action="{{ url_for('faculty.add_departmental_due') }}" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
-                <input type="hidden" name="student_id" value="{{ s.student_id }}">
-                <input type="text" name="title" class="form-control" style="width:150px;padding:5px 8px;font-size:0.8rem;" placeholder="Lab / Project due" required>
-                <input type="number" name="amount" step="0.01" class="form-control" style="width:85px;padding:5px 8px;font-size:0.8rem;" placeholder="Amount" value="0">
-                <button type="submit" class="btn btn-sm btn-primary">Add</button>
-              </form>
-            </details>
+              <button type="submit" class="btn btn-sm btn-primary" style="margin-top:6px;">Save Checklist</button>
+            </form>
           </td>
           <td>
             {% if s.application_id %}
@@ -132,6 +120,10 @@
           <td>
             {% if s.application_id and s.current_stage == 'FACULTY' and s.overall_status == 'PENDING' %}
               {% set pending_reviews = namespace(found=false) %}
+              {% set all_work_complete = work.get('assignment_completed', 0) and work.get('attendance_completed', 0) and work.get('faculty_feedback_completed', 0) and work.get('ia_marks_completed', 0) %}
+              {% if not all_work_complete %}
+                <div style="font-size:0.78rem;color:var(--slate-500);margin-bottom:6px;">Complete all four work items before approval.</div>
+              {% endif %}
               {% for review in subject_reviews_by_student.get(s.student_id, []) if review.status == 'PENDING' %}
                 {% set pending_reviews.found = true %}
                 <div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--slate-100);">
@@ -141,7 +133,7 @@
                       <input type="hidden" name="subject_review_id" value="{{ review.id }}">
                       <input type="hidden" name="decision" value="APPROVED">
                       <input type="hidden" name="remarks" value="Subject requirements verified.">
-                      <button type="submit" class="btn btn-sm btn-success" {% if s.pending_dept_dues > 0 %}disabled title="Clear departmental dues first"{% endif %}>Approve Subject</button>
+                      <button type="submit" class="btn btn-sm btn-success" {% if not all_work_complete %}disabled title="Complete all four work items first"{% endif %}>Approve Subject</button>
                     </form>
                     <button type="button" class="btn btn-sm btn-danger"
                             onclick="openRejectModal({{ url_for('faculty.decide_application', app_id=s.application_id, subject_review_id=review.id)|tojson }}, {{ (review.subject_name ~ ' for ' ~ s.student_name ~ ' (' ~ s.usn ~ ')')|tojson }})">

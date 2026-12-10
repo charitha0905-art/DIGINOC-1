@@ -487,6 +487,14 @@ def test_faculty_dashboard_displays_own_subjects(client, faculty_id, expected_su
     assert login(client, "faculty", faculty_id, "Faculty@123").status_code == 302
     response = client.get("/dashboard/faculty/")
     assert response.status_code == 200
+    assert b"<th>Completed Work</th>" in response.data
+    for field in (
+        "assignment_completed",
+        "attendance_completed",
+        "faculty_feedback_completed",
+        "ia_marks_completed",
+    ):
+        assert f'name="{field}"'.encode() in response.data
     for subject_name in expected_subjects:
         assert escape(subject_name).encode() in response.data
     logout(client)
@@ -782,7 +790,7 @@ def test_office_clearance_guard_and_receipt_upload_flow(client):
 
 
 def test_rejection_mandatory_remarks_and_subject_resubmission(app, client):
-    # Charucharita (1KG24EC002) is currently REJECTED by Faculty (has uncleared lab due id 2)
+    # Charucharita (1KG24EC002) is currently REJECTED by Faculty.
     login(client, "student", "1KG24EC002", "Student@123")
     ht = client.get("/dashboard/student/hall-ticket")
     assert b"NOT ELIGIBLE" in ht.data
@@ -813,8 +821,57 @@ def test_rejection_mandatory_remarks_and_subject_resubmission(app, client):
         },
     )
     assert blocked.status_code == 400
+    assert b"Complete Assignment, Attendance, Faculty Feedback, and IA Marks" in blocked.data
 
-    client.post("/dashboard/faculty/dues/2/clear")
+    with app.app_context():
+        student_id = get_db().execute(
+            "SELECT student_id FROM no_due_applications WHERE id = 4"
+        ).fetchone()["student_id"]
+    saved = client.post(
+        f"/dashboard/faculty/students/{student_id}/work-completion",
+        data={
+            "assignment_completed": "1",
+            "attendance_completed": "1",
+            "faculty_feedback_completed": "1",
+        },
+    )
+    assert saved.status_code == 302
+    with app.app_context():
+        faculty_user_id = get_db().execute(
+            "SELECT id FROM users WHERE login_id = 'FAC-CSE-05'"
+        ).fetchone()["id"]
+        completion = get_db().execute(
+            """SELECT assignment_completed, attendance_completed,
+                      faculty_feedback_completed, ia_marks_completed
+               FROM faculty_work_completions
+               WHERE student_id = ? AND faculty_profile_id = (
+                   SELECT id FROM faculty_profiles WHERE user_id = ?
+               )""",
+            (student_id, faculty_user_id),
+        ).fetchone()
+        assert tuple(completion) == (1, 1, 1, 0)
+
+    still_blocked = client.post(
+        "/api/applications/4/decision",
+        json={
+            "decision": "APPROVED",
+            "stage": "FACULTY",
+            "subject_review_id": subject_review_id,
+        },
+    )
+    assert still_blocked.status_code == 400
+
+    saved_all = client.post(
+        f"/dashboard/faculty/students/{student_id}/work-completion",
+        data={
+            "assignment_completed": "1",
+            "attendance_completed": "1",
+            "faculty_feedback_completed": "1",
+            "ia_marks_completed": "1",
+        },
+    )
+    assert saved_all.status_code == 302
+
     ok = client.post(
         "/api/applications/4/decision",
         json={
