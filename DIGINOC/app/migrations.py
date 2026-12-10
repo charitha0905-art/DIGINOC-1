@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from app.db import get_db
+from app.db import get_db, transaction
 from app.encryption import decrypt_field, encrypt_field
+from app.subjects import SUBJECT_FACULTY_ALLOCATIONS
 
 
 def migrate_to_encrypted_fields() -> None:
@@ -47,6 +48,54 @@ def migrate_to_encrypted_fields() -> None:
         )
 
     db.commit()
+
+
+def migrate_application_subject_reviews() -> None:
+    """Backfill subject reviews for applications created before per-subject approval."""
+    db = get_db()
+    faculty_rows = db.execute(
+        """SELECT fp.id, u.name
+           FROM faculty_profiles fp
+           JOIN users u ON u.id = fp.user_id
+           WHERE u.role = 'FACULTY'"""
+    ).fetchall()
+    profiles_by_name: dict[str, list[int]] = {}
+    for row in faculty_rows:
+        profiles_by_name.setdefault(row["name"], []).append(int(row["id"]))
+
+    applications = db.execute(
+        """SELECT id, faculty_status, submitted_at, updated_at
+           FROM no_due_applications"""
+    ).fetchall()
+    if not applications:
+        return
+
+    with transaction(db):
+        for application in applications:
+            already_approved = application["faculty_status"] == "APPROVED"
+            for subject_code, subject_name, faculty_names in SUBJECT_FACULTY_ALLOCATIONS:
+                for faculty_name in faculty_names.split(" & "):
+                    faculty_profile_ids = profiles_by_name.get(faculty_name, [])
+                    if len(faculty_profile_ids) != 1:
+                        raise RuntimeError(
+                            f"Expected one faculty profile for '{faculty_name}' while migrating subject reviews."
+                        )
+                    db.execute(
+                        """INSERT OR IGNORE INTO application_subject_reviews
+                           (application_id, subject_code, subject_name, faculty_profile_id,
+                            status, remarks, created_at, reviewed_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            application["id"],
+                            subject_code,
+                            subject_name,
+                            faculty_profile_ids[0],
+                            "APPROVED" if already_approved else "PENDING",
+                            "Grandfathered from existing faculty approval." if already_approved else "",
+                            application["submitted_at"],
+                            application["updated_at"] if already_approved else None,
+                        ),
+                    )
 
 
 def decrypt_user_data(user_row: dict) -> dict:

@@ -19,9 +19,9 @@ ROLE_PORTALS: dict[str, dict[str, str]] = {
         "login_endpoint": "main.login_portal",
     },
     "FACULTY": {
-        "label": "Faculty Portal",
-        "id_label": "Faculty ID",
-        "id_placeholder": "e.g., FAC-CSE-01",
+        "label": "Faculty, Library & Office Portal",
+        "id_label": "Faculty / Library / Office ID",
+        "id_placeholder": "e.g., FAC-CSE-01, LIB-01, or OFF-01",
         "dashboard_endpoint": "faculty.dashboard",
         "login_endpoint": "main.login_portal",
     },
@@ -96,6 +96,23 @@ def authenticate_user(login_id: str, password: str, expected_role: str) -> tuple
     # Decrypt sensitive fields before returning
     decrypted_user = decrypt_user_data(dict(user))
     return decrypted_user, None
+
+
+def authenticate_portal_user(
+    login_id: str,
+    password: str,
+    portal_slug: str,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Authenticate staff roles through the unified faculty, library, and office portal."""
+    expected_role = SLUG_TO_ROLE[portal_slug]
+    if portal_slug == "faculty":
+        row = get_db().execute(
+            "SELECT role FROM users WHERE LOWER(login_id) = LOWER(?)",
+            (login_id.strip(),),
+        ).fetchone()
+        if row and row["role"] in ("FACULTY", "LIBRARY", "OFFICE"):
+            expected_role = row["role"]
+    return authenticate_user(login_id, password, expected_role)
 
 
 def login_user_session(user: dict[str, Any]) -> None:

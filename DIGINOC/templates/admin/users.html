@@ -48,16 +48,8 @@
       </select>
     </div>
     <div class="form-group" style="margin:0;">
-      <label class="form-label">Semester / Faculty Mentor (Students)</label>
-      <div style="display:flex;gap:6px;">
-        <input type="number" name="semester" min="1" max="8" value="5" class="form-control" style="width:72px;">
-        <select name="assigned_faculty_id" class="form-control">
-          <option value="">-- Mentor --</option>
-          {% for f in faculty_list %}
-            <option value="{{ f.id }}">{{ f.name }} ({{ f.dept_code }})</option>
-          {% endfor %}
-        </select>
-      </div>
+      <label class="form-label">Semester (Students)</label>
+      <input type="number" name="semester" min="1" max="8" value="5" class="form-control">
     </div>
     <div style="grid-column:1 / -1;display:flex;justify-content:flex-end;">
       <button type="submit" class="btn btn-primary">Create Account</button>
@@ -125,13 +117,6 @@
                 <input type="text" name="name" value="{{ u.name }}" class="form-control" style="padding:5px 8px;font-size:0.8rem;" required>
                 <input type="email" name="email" value="{{ u.email }}" class="form-control" style="padding:5px 8px;font-size:0.8rem;" required>
                 <input type="text" name="phone" value="{{ u.phone }}" class="form-control" style="padding:5px 8px;font-size:0.8rem;">
-                {% if u.role == 'STUDENT' %}
-                  <select name="assigned_faculty_id" class="form-control" style="padding:5px 8px;font-size:0.8rem;">
-                    {% for f in faculty_list %}
-                      <option value="{{ f.id }}" {% if u.assigned_faculty_id == f.id %}selected{% endif %}>{{ f.name }} ({{ f.dept_code }})</option>
-                    {% endfor %}
-                  </select>
-                {% endif %}
                 <input type="password" name="password" placeholder="New password (optional)" class="form-control" style="padding:5px 8px;font-size:0.8rem;">
                 <button type="submit" class="btn btn-sm btn-primary">Save Changes</button>
               </form>

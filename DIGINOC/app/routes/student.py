@@ -10,6 +10,7 @@ from werkzeug.utils import secure_filename
 
 from app.auth import role_required
 from app.db import get_db, utc_now_iso
+from app.subjects import SUBJECT_FACULTY_ALLOCATIONS
 from app.workflow import (
     WorkflowError,
     compute_hall_ticket_status,
@@ -28,13 +29,10 @@ def _get_student_context(user_id: int) -> dict:
     db = get_db()
     student = db.execute(
         """SELECT sp.*, u.name AS student_name, u.email, u.phone, u.login_id,
-                  d.code AS dept_code, d.name AS dept_name,
-                  fu.name AS faculty_name, fp.faculty_id AS faculty_code, fp.designation AS faculty_designation
+                  d.code AS dept_code, d.name AS dept_name
            FROM student_profiles sp
            JOIN users u ON u.id = sp.user_id
            JOIN departments d ON d.id = sp.department_id
-           LEFT JOIN faculty_profiles fp ON fp.id = sp.assigned_faculty_id
-           LEFT JOIN users fu ON fu.id = fp.user_id
            WHERE sp.user_id = ?""",
         (user_id,),
     ).fetchone()
@@ -46,11 +44,22 @@ def _get_student_context(user_id: int) -> dict:
 
     certificate = None
     history = []
+    subject_reviews = []
     if application:
         certificate = db.execute(
             "SELECT * FROM certificates WHERE application_id = ?",
             (application["id"],),
         ).fetchone()
+        subject_reviews = db.execute(
+            """SELECT sr.subject_code, sr.subject_name, sr.status, sr.remarks,
+                      sr.reviewed_at, u.name AS faculty_name
+               FROM application_subject_reviews sr
+               JOIN faculty_profiles fp ON fp.id = sr.faculty_profile_id
+               JOIN users u ON u.id = fp.user_id
+               WHERE sr.application_id = ?
+               ORDER BY sr.id""",
+            (application["id"],),
+        ).fetchall()
         history = db.execute(
             """SELECT h.*, u.name AS actor_name, u.role AS actor_role
                FROM approval_history h
@@ -83,16 +92,14 @@ def _get_student_context(user_id: int) -> dict:
     # Calculate progress percentage (0, 33, 66, 100)
     progress_pct = 0
     if application:
-        approved_count = sum(
+        completed_subjects = sum(1 for review in subject_reviews if review["status"] == "APPROVED")
+        completed_clearances = sum(
             1
-            for s in (
-                application["faculty_status"],
-                application["library_status"],
-                application["office_status"],
-            )
-            if s == "APPROVED"
+            for status in (application["library_status"], application["office_status"])
+            if status == "APPROVED"
         )
-        progress_pct = int(round((approved_count / 3) * 100))
+        total_steps = len(subject_reviews) + 2
+        progress_pct = int(round(((completed_subjects + completed_clearances) / total_steps) * 100))
 
     # Extract latest remarks per stage if rejected
     stage_remarks = {}
@@ -104,6 +111,7 @@ def _get_student_context(user_id: int) -> dict:
         "student": dict(student),
         "application": dict(application) if application else None,
         "certificate": dict(certificate) if certificate else None,
+        "subject_reviews": [dict(review) for review in subject_reviews],
         "history": [dict(h) for h in history],
         "dept_dues": [dict(d) for d in dept_dues],
         "library_records": [dict(l) for l in library_records],
@@ -120,7 +128,12 @@ def _get_student_context(user_id: int) -> dict:
 @role_required("STUDENT")
 def dashboard():
     ctx = _get_student_context(g.user["id"])
-    return render_template("student/dashboard.html", active_tab="overview", **ctx)
+    return render_template(
+        "student/dashboard.html",
+        active_tab="overview",
+        subject_allocations=SUBJECT_FACULTY_ALLOCATIONS,
+        **ctx,
+    )
 
 
 @student_bp.route("/apply", methods=["POST"])
@@ -128,7 +141,7 @@ def dashboard():
 def apply_no_due():
     try:
         submit_application(g.user["id"])
-        flash("No Due Certificate request submitted and routed to your assigned faculty.", "success")
+        flash("No Due Certificate request sent to all active faculty for review.", "success")
     except WorkflowError as exc:
         flash(exc.message, "error")
     return redirect(url_for("student.dashboard"))

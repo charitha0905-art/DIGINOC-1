@@ -6,6 +6,7 @@ from flask import Blueprint, flash, g, redirect, render_template, request, url_f
 
 from app.auth import role_required
 from app.db import get_db, utc_now_iso
+from app.subjects import subjects_for_faculty
 from app.workflow import WorkflowError, create_notification, process_department_decision
 
 faculty_bp = Blueprint("faculty", __name__, url_prefix="/dashboard/faculty")
@@ -41,7 +42,9 @@ def dashboard():
         JOIN users u ON u.id = sp.user_id
         JOIN departments d ON d.id = sp.department_id
         LEFT JOIN no_due_applications a ON a.student_id = sp.id
-        WHERE sp.assigned_faculty_id = ? AND u.is_active = 1
+        JOIN student_faculty_assignments sfa
+          ON sfa.student_id = sp.id AND sfa.faculty_profile_id = ?
+        WHERE u.is_active = 1
     """
     params: list = [fac["id"]]
 
@@ -57,11 +60,26 @@ def dashboard():
     query += " ORDER BY CASE WHEN a.current_stage = 'FACULTY' AND a.overall_status = 'PENDING' THEN 0 ELSE 1 END, u.name COLLATE NOCASE ASC"
     students = [dict(r) for r in db.execute(query, params).fetchall()]
 
-    # Attach departmental dues per assigned student
+    review_rows = db.execute(
+        """SELECT sr.id, sr.application_id, sr.subject_code, sr.subject_name,
+                  sr.status, sr.remarks, sr.reviewed_at, sp.id AS student_id
+           FROM application_subject_reviews sr
+           JOIN no_due_applications a ON a.id = sr.application_id
+           JOIN student_profiles sp ON sp.id = a.student_id
+           WHERE sr.faculty_profile_id = ?
+           ORDER BY a.submitted_at DESC, sr.subject_name COLLATE NOCASE""",
+        (fac["id"],),
+    ).fetchall()
+    subject_reviews_by_student: dict[int, list[dict]] = {}
+    for row in review_rows:
+        subject_reviews_by_student.setdefault(int(row["student_id"]), []).append(dict(row))
+
+    # Attach dues for every student assigned to this faculty member.
     dues_rows = db.execute(
         """SELECT dd.* FROM departmental_dues dd
            JOIN student_profiles sp ON sp.id = dd.student_id
-           WHERE sp.assigned_faculty_id = ?
+           JOIN student_faculty_assignments sfa
+             ON sfa.student_id = sp.id AND sfa.faculty_profile_id = ?
            ORDER BY dd.id DESC""",
         (fac["id"],),
     ).fetchall()
@@ -81,7 +99,9 @@ def dashboard():
         "faculty/dashboard.html",
         active_tab="overview",
         faculty=fac,
+        faculty_subjects=subjects_for_faculty(g.user["name"]),
         students=students,
+        subject_reviews_by_student=subject_reviews_by_student,
         dues_by_student=dues_by_student,
         notifications=notifications,
         search=search,
@@ -104,11 +124,14 @@ def add_departmental_due():
         return redirect(url_for("faculty.dashboard"))
 
     stu = db.execute(
-        "SELECT id, user_id FROM student_profiles WHERE id = ? AND assigned_faculty_id = ?",
+        """SELECT sp.id, sp.user_id
+           FROM student_profiles sp
+           JOIN student_faculty_assignments sfa ON sfa.student_id = sp.id
+           WHERE sp.id = ? AND sfa.faculty_profile_id = ?""",
         (student_id, fac["id"]),
     ).fetchone()
     if stu is None:
-        flash("Student is not assigned to you.", "error")
+        flash("Student is not assigned to your faculty account.", "error")
         return redirect(url_for("faculty.dashboard"))
 
     now = utc_now_iso()
@@ -138,7 +161,8 @@ def clear_departmental_due(due_id: int):
         """SELECT dd.id, sp.user_id, dd.title
            FROM departmental_dues dd
            JOIN student_profiles sp ON sp.id = dd.student_id
-           WHERE dd.id = ? AND sp.assigned_faculty_id = ?""",
+           JOIN student_faculty_assignments sfa ON sfa.student_id = sp.id
+           WHERE dd.id = ? AND sfa.faculty_profile_id = ?""",
         (due_id, fac["id"]),
     ).fetchone()
     if due is None:
@@ -160,8 +184,16 @@ def clear_departmental_due(due_id: int):
 def decide_application(app_id: int):
     decision = request.form.get("decision", "")
     remarks = request.form.get("remarks", "")
+    subject_review_id = request.values.get("subject_review_id", type=int)
     try:
-        process_department_decision(app_id, g.user, decision, remarks, stage="FACULTY")
+        process_department_decision(
+            app_id,
+            g.user,
+            decision,
+            remarks,
+            stage="FACULTY",
+            subject_review_id=subject_review_id,
+        )
         flash(f"Application {decision.lower()} successfully.", "success")
     except WorkflowError as exc:
         flash(exc.message, "error")
@@ -181,9 +213,10 @@ def history():
                FROM approval_history h
                JOIN no_due_applications a ON a.id = h.application_id
                JOIN student_profiles sp ON sp.id = a.student_id
+               JOIN student_faculty_assignments sfa ON sfa.student_id = sp.id
                JOIN users u ON u.id = sp.user_id
                JOIN users actor ON actor.id = h.actor_user_id
-               WHERE sp.assigned_faculty_id = ?
+               WHERE sfa.faculty_profile_id = ?
                ORDER BY h.id DESC""",
             (fac["id"],),
         ).fetchall()

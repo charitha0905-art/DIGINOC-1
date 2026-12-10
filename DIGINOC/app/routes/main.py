@@ -7,7 +7,7 @@ from flask import Blueprint, flash, g, redirect, render_template, request, url_f
 from app.auth import (
     ROLE_PORTALS,
     SLUG_TO_ROLE,
-    authenticate_user,
+    authenticate_portal_user,
     login_user_session,
     logout_user_session,
 )
@@ -35,21 +35,22 @@ def login_portal(portal: str):
     expected_role = SLUG_TO_ROLE[portal_slug]
     portal_meta = ROLE_PORTALS[expected_role]
 
-    if g.user and g.user["role"] == expected_role:
-        return redirect(url_for(portal_meta["dashboard_endpoint"]))
+    allowed_roles = ("FACULTY", "LIBRARY", "OFFICE") if portal_slug == "faculty" else (expected_role,)
+    if g.user and g.user["role"] in allowed_roles:
+        return redirect(url_for(ROLE_PORTALS[g.user["role"]]["dashboard_endpoint"]))
 
     error = None
     login_id_val = ""
     if request.method == "POST":
         login_id_val = request.form.get("login_id", "").strip()
         password = request.form.get("password", "")
-        user, err = authenticate_user(login_id_val, password, expected_role)
+        user, err = authenticate_portal_user(login_id_val, password, portal_slug)
         if err:
             error = err
         else:
             login_user_session(user)
             flash(f"Welcome back, {user['name']}.", "success")
-            return redirect(url_for(portal_meta["dashboard_endpoint"]))
+            return redirect(url_for(ROLE_PORTALS[user["role"]]["dashboard_endpoint"]))
 
     return render_template(
         "login.html",

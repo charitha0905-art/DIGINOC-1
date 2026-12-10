@@ -172,7 +172,7 @@ def generate_certificate_pdf(cert_data: dict[str, Any], verify_url: str) -> byte
         (
             "Faculty Approval Status",
             cert_data.get("faculty_status", "APPROVED"),
-            f"{cert_data.get('faculty_approver', 'Assigned Faculty')} ({cert_data.get('faculty_date', cert_data['issued_at'][:10])})",
+            f"{cert_data.get('faculty_approver', 'Department Faculty')} ({cert_data.get('faculty_date', cert_data['issued_at'][:10])})",
         ),
         (
             "Library Clearance Status",

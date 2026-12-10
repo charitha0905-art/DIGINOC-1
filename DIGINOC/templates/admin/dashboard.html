@@ -68,7 +68,6 @@
           <th>USN</th>
           <th>Student</th>
           <th>Dept / Sem</th>
-          <th>Assigned Faculty</th>
           <th>Faculty</th>
           <th>Library</th>
           <th>Office</th>
@@ -83,7 +82,6 @@
           <td><strong>{{ r.usn }}</strong></td>
           <td>{{ r.student_name }}</td>
           <td>{{ r.dept_code }} (Sem {{ r.semester }})</td>
-          <td>{{ r.faculty_name or 'Unassigned' }}</td>
           <td><span class="badge badge-{{ (r.faculty_status or 'PENDING') | lower }}">{{ r.faculty_status or 'N/A' }}</span></td>
           <td><span class="badge badge-{{ (r.library_status or 'PENDING') | lower }}">{{ r.library_status or 'N/A' }}</span></td>
           <td><span class="badge badge-{{ (r.office_status or 'PENDING') | lower }}">{{ r.office_status or 'N/A' }}</span></td>

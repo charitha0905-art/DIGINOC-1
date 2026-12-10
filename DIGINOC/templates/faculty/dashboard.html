@@ -8,10 +8,18 @@
 <div class="card" style="margin-bottom:20px;">
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
     <div>
-      <div style="font-size:0.78rem;font-weight:700;color:var(--blue-600);text-transform:uppercase;">Faculty Mentor Profile</div>
+      <div style="font-size:0.78rem;font-weight:700;color:var(--blue-600);text-transform:uppercase;">Faculty Profile</div>
       <h2 style="margin:2px 0;color:var(--navy-900);">{{ g.user.name }}</h2>
       <div style="font-size:0.88rem;color:var(--slate-700);">
         Faculty ID: <strong>{{ faculty.faculty_id }}</strong> | {{ faculty.designation }} | Department: <strong>{{ faculty.dept_name }} ({{ faculty.dept_code }})</strong>
+      </div>
+      <div style="margin-top:8px;font-size:0.88rem;color:var(--slate-700);">
+        <strong>Your Subjects:</strong>
+        {% for code, subject_name in faculty_subjects %}
+          <span class="badge badge-info">{{ code }} - {{ subject_name }}</span>
+        {% else %}
+          <span style="color:var(--slate-500);">No subjects are linked to this faculty account.</span>
+        {% endfor %}
       </div>
     </div>
 
@@ -30,7 +38,24 @@
 
 <div class="card" style="margin-bottom:20px;">
   <div class="card-header">
-    <h3 class="card-title">Assigned Students &amp; Departmental Verification Queue</h3>
+    <h3 class="card-title">Recent Notifications</h3>
+  </div>
+  {% if notifications %}
+    {% for n in notifications %}
+      <div style="padding:10px 0;border-bottom:1px solid var(--slate-100);">
+        <div style="font-weight:700;color:var(--navy-900);font-size:0.9rem;">{{ n.title }}</div>
+        <div style="font-size:0.84rem;color:var(--slate-700);">{{ n.message }}</div>
+        <div style="font-size:0.74rem;color:var(--slate-500);margin-top:2px;">{{ n.created_at }}</div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p style="color:var(--slate-500);font-size:0.9rem;">No notifications yet.</p>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Assigned Students &amp; Verification Queue</h3>
   </div>
   <div class="table-wrap">
     <table>
@@ -40,7 +65,7 @@
           <th>Student Name</th>
           <th>Sem</th>
           <th>Departmental Dues</th>
-          <th>Faculty Status</th>
+          <th>Subject Approvals</th>
           <th>Overall Progress</th>
           <th>Actions</th>
         </tr>
@@ -80,7 +105,18 @@
           </td>
           <td>
             {% if s.application_id %}
-              <span class="badge badge-{{ s.faculty_status | lower }}">{{ s.faculty_status }}</span>
+              {% set sreviews = subject_reviews_by_student.get(s.student_id, []) %}
+              {% for review in sreviews %}
+                <div style="margin-bottom:6px;">
+                  <strong>{{ review.subject_code }} - {{ review.subject_name }}</strong><br>
+                  <span class="badge badge-{{ review.status | lower }}">{{ review.status }}</span>
+                  {% if review.remarks %}
+                    <div style="font-size:0.78rem;color:var(--slate-500);">{{ review.remarks }}</div>
+                  {% endif %}
+                </div>
+              {% else %}
+                <span class="badge badge-info">No subject review records</span>
+              {% endfor %}
             {% else %}
               <span class="badge badge-info">NOT APPLIED</span>
             {% endif %}
@@ -95,19 +131,30 @@
           </td>
           <td>
             {% if s.application_id and s.current_stage == 'FACULTY' and s.overall_status == 'PENDING' %}
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <form method="POST" action="{{ url_for('faculty.decide_application', app_id=s.application_id) }}">
-                  <input type="hidden" name="decision" value="APPROVED">
-                  <input type="hidden" name="remarks" value="Verified departmental academics and dues.">
-                  <button type="submit" class="btn btn-sm btn-success" {% if s.pending_dept_dues > 0 %}disabled title="Clear departmental dues first"{% endif %}>Approve</button>
-                </form>
-                <button type="button" class="btn btn-sm btn-danger"
-                        onclick="openRejectModal('{{ url_for('faculty.decide_application', app_id=s.application_id) }}', '{{ s.student_name }} ({{ s.usn }})')">
-                  Reject
-                </button>
-              </div>
+              {% set pending_reviews = namespace(found=false) %}
+              {% for review in subject_reviews_by_student.get(s.student_id, []) if review.status == 'PENDING' %}
+                {% set pending_reviews.found = true %}
+                <div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--slate-100);">
+                  <strong style="display:block;margin-bottom:4px;">{{ review.subject_name }}</strong>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <form method="POST" action="{{ url_for('faculty.decide_application', app_id=s.application_id) }}">
+                      <input type="hidden" name="subject_review_id" value="{{ review.id }}">
+                      <input type="hidden" name="decision" value="APPROVED">
+                      <input type="hidden" name="remarks" value="Subject requirements verified.">
+                      <button type="submit" class="btn btn-sm btn-success" {% if s.pending_dept_dues > 0 %}disabled title="Clear departmental dues first"{% endif %}>Approve Subject</button>
+                    </form>
+                    <button type="button" class="btn btn-sm btn-danger"
+                            onclick="openRejectModal({{ url_for('faculty.decide_application', app_id=s.application_id, subject_review_id=review.id)|tojson }}, {{ (review.subject_name ~ ' for ' ~ s.student_name ~ ' (' ~ s.usn ~ ')')|tojson }})">
+                      Reject Subject
+                    </button>
+                  </div>
+                </div>
+              {% endfor %}
+              {% if not pending_reviews.found %}
+                <span style="font-size:0.82rem;color:var(--slate-500);">All your subject approvals are complete.</span>
+              {% endif %}
             {% elif s.application_id %}
-              <span style="font-size:0.82rem;color:var(--slate-500);">Reviewed ({{ s.faculty_status }})</span>
+              <span style="font-size:0.82rem;color:var(--slate-500);">No action available at this stage.</span>
             {% else %}
               <span style="font-size:0.82rem;color:var(--slate-500);">-</span>
             {% endif %}

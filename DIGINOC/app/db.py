@@ -94,6 +94,35 @@ CREATE TABLE IF NOT EXISTS student_profiles (
     assigned_faculty_id INTEGER REFERENCES faculty_profiles(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS student_faculty_assignments (
+    student_id INTEGER NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
+    faculty_profile_id INTEGER NOT NULL REFERENCES faculty_profiles(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (student_id, faculty_profile_id)
+);
+
+DROP TRIGGER IF EXISTS assign_all_faculty_to_new_student;
+CREATE TRIGGER assign_all_faculty_to_new_student
+AFTER INSERT ON student_profiles
+BEGIN
+    INSERT OR IGNORE INTO student_faculty_assignments (student_id, faculty_profile_id)
+    SELECT NEW.id, fp.id
+    FROM faculty_profiles fp
+    JOIN users u ON u.id = fp.user_id
+    WHERE u.is_active = 1;
+END;
+
+DROP TRIGGER IF EXISTS assign_new_faculty_to_all_students;
+CREATE TRIGGER assign_new_faculty_to_all_students
+AFTER INSERT ON faculty_profiles
+BEGIN
+    INSERT OR IGNORE INTO student_faculty_assignments (student_id, faculty_profile_id)
+    SELECT sp.id, NEW.id
+    FROM student_profiles sp
+    JOIN users u ON u.id = NEW.user_id
+    WHERE u.is_active = 1;
+END;
+
 CREATE TABLE IF NOT EXISTS no_due_applications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     student_id INTEGER NOT NULL UNIQUE REFERENCES student_profiles(id) ON DELETE CASCADE,
@@ -108,6 +137,20 @@ CREATE TABLE IF NOT EXISTS no_due_applications (
     resubmitted_at TEXT,
     completed_at TEXT,
     updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS application_subject_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id INTEGER NOT NULL REFERENCES no_due_applications(id) ON DELETE CASCADE,
+    subject_code TEXT NOT NULL,
+    subject_name TEXT NOT NULL,
+    faculty_profile_id INTEGER NOT NULL REFERENCES faculty_profiles(id),
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+    remarks TEXT NOT NULL DEFAULT '',
+    reviewed_by_user_id INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT,
+    UNIQUE (application_id, subject_code, subject_name, faculty_profile_id)
 );
 
 CREATE TABLE IF NOT EXISTS approval_history (
@@ -183,7 +226,9 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE INDEX IF NOT EXISTS idx_students_usn ON student_profiles(usn);
+CREATE INDEX IF NOT EXISTS idx_student_faculty_faculty ON student_faculty_assignments(faculty_profile_id, student_id);
 CREATE INDEX IF NOT EXISTS idx_apps_status ON no_due_applications(overall_status, current_stage);
+CREATE INDEX IF NOT EXISTS idx_subject_reviews_faculty_status ON application_subject_reviews(faculty_profile_id, status, application_id);
 CREATE INDEX IF NOT EXISTS idx_history_app ON approval_history(application_id);
 CREATE INDEX IF NOT EXISTS idx_lib_student ON library_records(student_id);
 CREATE INDEX IF NOT EXISTS idx_fee_student ON fee_records(student_id);
@@ -195,4 +240,12 @@ def init_db() -> None:
     """Create all database tables and indexes if they do not exist."""
     db = get_db()
     db.executescript(SCHEMA_SQL)
+    db.execute(
+        """INSERT OR IGNORE INTO student_faculty_assignments (student_id, faculty_profile_id)
+           SELECT sp.id, fp.id
+           FROM student_profiles sp
+           CROSS JOIN faculty_profiles fp
+           JOIN users u ON u.id = fp.user_id
+           WHERE u.is_active = 1"""
+    )
     db.commit()
