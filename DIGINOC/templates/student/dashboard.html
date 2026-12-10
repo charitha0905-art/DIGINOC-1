@@ -221,6 +221,41 @@
 </div>
 {% endif %}
 
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Faculty Work Checklist</h3>
+  </div>
+  <p style="font-size:0.86rem;color:var(--slate-500);margin-top:0;">
+    Track the work items each assigned faculty member has completed for you.
+  </p>
+  <div class="table-wrap">
+    <table id="faculty-work-checklist">
+      <thead>
+        <tr>
+          <th>Faculty</th>
+          <th>Assignment</th>
+          <th>Attendance</th>
+          <th>Faculty Feedback</th>
+          <th>IA Marks</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for work in faculty_work_checklists %}
+          <tr>
+            <td>{{ work.faculty_name }}</td>
+            <td><span class="badge badge-{{ 'approved' if work.assignment_completed else 'pending' }}">{{ 'Complete' if work.assignment_completed else 'Pending' }}</span></td>
+            <td><span class="badge badge-{{ 'approved' if work.attendance_completed else 'pending' }}">{{ 'Complete' if work.attendance_completed else 'Pending' }}</span></td>
+            <td><span class="badge badge-{{ 'approved' if work.faculty_feedback_completed else 'pending' }}">{{ 'Complete' if work.faculty_feedback_completed else 'Pending' }}</span></td>
+            <td><span class="badge badge-{{ 'approved' if work.ia_marks_completed else 'pending' }}">{{ 'Complete' if work.ia_marks_completed else 'Pending' }}</span></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" style="text-align:center;color:var(--slate-500);">No faculty checklist is available.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
 <!-- Quick Previews: Recent Notifications & History -->
 <div class="grid grid-2">
   <div class="card">

@@ -359,6 +359,42 @@ def test_any_faculty_can_approve_only_their_assigned_subject(app, client):
     assert approval.get_json()["remaining_subject_reviews"] == 14
 
 
+def test_student_dashboard_shows_completed_and_pending_faculty_work(app, client):
+    with app.app_context():
+        db = get_db()
+        student = db.execute(
+            """SELECT id FROM student_profiles
+               WHERE usn = '1KG24CS004'"""
+        ).fetchone()
+        faculty = db.execute(
+            """SELECT fp.id, fp.user_id, u.name AS faculty_name
+               FROM faculty_profiles fp
+               JOIN users u ON u.id = fp.user_id
+               WHERE u.login_id = 'FAC-CSE-04'"""
+        ).fetchone()
+        db.execute(
+            """INSERT INTO faculty_work_completions
+               (student_id, faculty_profile_id, assignment_completed, attendance_completed,
+                faculty_feedback_completed, ia_marks_completed, updated_by_user_id, updated_at)
+               VALUES (?, ?, 1, 0, 1, 0, ?, '2026-12-10T00:00:00')""",
+            (student["id"], faculty["id"], faculty["user_id"]),
+        )
+        db.commit()
+
+    login(client, "student", "1KG24CS004", "Student@123")
+    response = client.get("/dashboard/student/")
+    assert response.status_code == 200
+    assert b"Faculty Work Checklist" in response.data
+    checklist_table = response.data.decode().split('id="faculty-work-checklist"', 1)[1]
+    faculty_row = next(
+        row
+        for row in checklist_table.split("<tr>")
+        if faculty["faculty_name"] in row
+    )
+    assert faculty_row.count(">Complete</span>") == 2
+    assert faculty_row.count(">Pending</span>") == 2
+
+
 def test_faculty_can_approve_their_subject_across_departments(app, client):
     login(client, "student", "1KG24EC001", "Student@123")
     submission = client.post("/api/applications/apply", json={})

@@ -128,6 +128,26 @@ def _get_student_context(user_id: int) -> dict:
 @role_required("STUDENT")
 def dashboard():
     ctx = _get_student_context(g.user["id"])
+    db = get_db()
+    ctx["faculty_work_checklists"] = [
+        dict(row)
+        for row in db.execute(
+            """SELECT u.name AS faculty_name,
+                      COALESCE(fwc.assignment_completed, 0) AS assignment_completed,
+                      COALESCE(fwc.attendance_completed, 0) AS attendance_completed,
+                      COALESCE(fwc.faculty_feedback_completed, 0) AS faculty_feedback_completed,
+                      COALESCE(fwc.ia_marks_completed, 0) AS ia_marks_completed
+               FROM student_faculty_assignments sfa
+               JOIN faculty_profiles fp ON fp.id = sfa.faculty_profile_id
+               JOIN users u ON u.id = fp.user_id
+               LEFT JOIN faculty_work_completions fwc
+                 ON fwc.student_id = sfa.student_id
+                AND fwc.faculty_profile_id = sfa.faculty_profile_id
+               WHERE sfa.student_id = ?
+               ORDER BY u.name COLLATE NOCASE""",
+            (ctx["student"]["id"],),
+        ).fetchall()
+    ]
     return render_template(
         "student/dashboard.html",
         active_tab="overview",
